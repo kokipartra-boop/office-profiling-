@@ -2,13 +2,19 @@ import { SampleDataset } from '../data/datasets';
 
 export type WorkerId = 'parser' | 'quality' | 'stats' | 'summary';
 
-export type OfficePhase = 'IDLE_ROAM' | 'RUSH_TO_DESK' | 'WORKING' | 'COMPLETED_IDLE';
+export type OfficePhase =
+  | 'IDLE_ROAM'
+  | 'RUSH_TO_DESK'
+  | 'WORKING'
+  | 'COMBINING'
+  | 'COMPLETED_IDLE';
 
 export type WorkerLiveState =
   | 'IDLE_ROAM'
   | 'RUSH_TO_DESK'
   | 'WAITING_TEAM'
   | 'ACTIVE_WORKING'
+  | 'DELIVERING'
   | 'QUEUED'
   | 'DONE';
 

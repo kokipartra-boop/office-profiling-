@@ -45,6 +45,14 @@ export function getWorkerStatusVisual(
         badgeBg: '#F7EFE4',
         badgeText: accentColor
       };
+    case 'DELIVERING':
+      return {
+        label: 'Mengantar Berkas',
+        dotColor: '#D98A3C',
+        ringColor: '#E39A50',
+        badgeBg: '#FBF1E3',
+        badgeText: '#9E5F1B'
+      };
     case 'QUEUED':
       return {
         label: 'Menunggu Giliran',

@@ -25,6 +25,8 @@ function getLiveStateLabel(state: WorkerLiveState): string {
       return 'Siap di Meja · Menunggu Rekan';
     case 'ACTIVE_WORKING':
       return 'Memproses Tahap Profiling';
+    case 'DELIVERING':
+      return 'Mengantar Berkas ke Meja Tengah';
     case 'QUEUED':
       return 'Menunggu Giliran Estafet';
     case 'DONE':

@@ -23,21 +23,24 @@ export interface StationInstance {
   deskHitProxy: THREE.Mesh;
   focusCameraPos: THREE.Vector3;
   focusTargetPos: THREE.Vector3;
-  packetAnchor: THREE.Vector3;
-  rearLeftAnchor: THREE.Vector3;
-  rearRightAnchor: THREE.Vector3;
   seatWorldPos: THREE.Vector3;
   seatEntryWorldPos: THREE.Vector3;
   deskFacingYaw: number;
+  dropOffPos: THREE.Vector3;
+  dropOffYaw: number;
+  tableSlotPos: THREE.Vector3;
+  packetMesh: THREE.Group;
 }
 
 export interface OfficeDiorama {
   root: THREE.Group;
   stations: Record<WorkerId, StationInstance>;
   interactiveProxies: THREE.Mesh[];
-  relayCurve: THREE.CatmullRomCurve3;
-  packetGroup: THREE.Group;
-  packetCoreMaterial: THREE.MeshStandardMaterial;
+  centerTablePos: THREE.Vector3;
+  centerTableLightPos: THREE.Vector3;
+  combineGlowMaterial: THREE.MeshBasicMaterial;
+  combineGlowRing: THREE.Mesh;
+  finalReportGroup: THREE.Group;
   windowGlassMaterial: THREE.MeshStandardMaterial;
   floorShadeMaterial: THREE.MeshStandardMaterial;
   floorLampLight: THREE.PointLight;
@@ -56,56 +59,72 @@ interface WorkerStyleConfig {
   propType: 'cap' | 'visor' | 'glasses' | 'beret';
   screenKey: WorkerId;
   camSideSign: 1 | -1;
+  dropOffPos: [number, number, number];
+  dropOffYaw: number;
+  tableSlotPos: [number, number, number];
 }
 
+// Symmetrical U-Formation aligned parallel to walls + drop-off slots at Center Table (0, 0, 0.85)
 const WORKER_CONFIGS: WorkerStyleConfig[] = [
   {
     id: 'parser',
-    position: [-3.55, 0, 1.05],
-    rotationY: 0.32,
+    position: [-3.95, 0, 0.65],
+    rotationY: Math.PI / 2,
     shirtHex: 0xf6efe6,
     vestHex: 0xc87d4b,
     hairHex: 0x45352c,
     skinHex: 0xebbca0,
     propType: 'cap',
     screenKey: 'parser',
-    camSideSign: 1
+    camSideSign: 1,
+    dropOffPos: [-1.46, 0, 0.85],
+    dropOffYaw: Math.PI / 2,
+    tableSlotPos: [-0.66, 0.805, 0.85]
   },
   {
     id: 'quality',
-    position: [-1.2, 0, -1.25],
-    rotationY: 0.1,
+    position: [-1.35, 0, -1.95],
+    rotationY: 0,
     shirtHex: 0xf1f3ee,
     vestHex: 0x5b8a72,
     hairHex: 0x2c2523,
     skinHex: 0xe3b192,
     propType: 'visor',
     screenKey: 'quality',
-    camSideSign: 1
+    camSideSign: 1,
+    dropOffPos: [-0.45, 0, -0.08],
+    dropOffYaw: 0,
+    tableSlotPos: [-0.28, 0.805, 0.48]
   },
   {
     id: 'stats',
-    position: [1.3, 0, -1.25],
-    rotationY: -0.1,
+    position: [1.35, 0, -1.95],
+    rotationY: 0,
     shirtHex: 0xeef3f8,
     vestHex: 0x4f7cac,
     hairHex: 0x624432,
     skinHex: 0xf0c7ab,
     propType: 'glasses',
     screenKey: 'stats',
-    camSideSign: -1
+    camSideSign: -1,
+    dropOffPos: [0.45, 0, -0.08],
+    dropOffYaw: 0,
+    tableSlotPos: [0.28, 0.805, 0.48]
   },
   {
     id: 'summary',
-    position: [3.55, 0, 1.05],
-    rotationY: -0.32,
+    position: [3.95, 0, 0.65],
+    rotationY: -Math.PI / 2,
     shirtHex: 0xf6eff6,
     vestHex: 0x9c6b98,
     hairHex: 0x3b2c2a,
     skinHex: 0xe8b798,
     propType: 'beret',
     screenKey: 'summary',
-    camSideSign: -1
+    camSideSign: -1,
+    dropOffPos: [1.46, 0, 0.85],
+    dropOffYaw: -Math.PI / 2,
+    tableSlotPos: [0.66, 0.805, 0.85]
   }
 ];
 
@@ -267,6 +286,90 @@ function buildArchiveShelf(tex: OfficeTextureSet): THREE.Group {
   return group;
 }
 
+function buildDeliverablePacket(accentHex: number): THREE.Group {
+  const group = new THREE.Group();
+  group.visible = false;
+
+  const folder = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.045, 0.3),
+    new THREE.MeshStandardMaterial({
+      color: accentHex,
+      emissive: accentHex,
+      emissiveIntensity: 0.12,
+      roughness: 0.45
+    })
+  );
+  folder.castShadow = true;
+
+  const sheets = new THREE.Mesh(
+    new THREE.BoxGeometry(0.21, 0.032, 0.27),
+    new THREE.MeshStandardMaterial({ color: 0xfcf9f2, roughness: 0.78 })
+  );
+  sheets.position.y = 0.026;
+
+  const ribbon = new THREE.Mesh(
+    new THREE.BoxGeometry(0.246, 0.016, 0.055),
+    new THREE.MeshStandardMaterial({ color: 0xf4e8d4, roughness: 0.35 })
+  );
+  ribbon.position.y = 0.045;
+
+  const tab = new THREE.Mesh(
+    new THREE.BoxGeometry(0.09, 0.014, 0.055),
+    new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.35 })
+  );
+  tab.position.set(-0.06, 0.052, -0.11);
+
+  group.add(folder, sheets, ribbon, tab);
+  return group;
+}
+
+function buildFinalCombinedReport(): THREE.Group {
+  const group = new THREE.Group();
+  group.visible = false;
+
+  const cover = new THREE.Mesh(
+    new THREE.BoxGeometry(0.44, 0.09, 0.52),
+    new THREE.MeshStandardMaterial({
+      color: 0xf7efe2,
+      emissive: 0xffd796,
+      emissiveIntensity: 0.16,
+      roughness: 0.42
+    })
+  );
+  cover.castShadow = true;
+
+  const spine = new THREE.Mesh(
+    new THREE.BoxGeometry(0.065, 0.098, 0.53),
+    new THREE.MeshStandardMaterial({ color: 0x4c4037, roughness: 0.55 })
+  );
+  spine.position.x = -0.205;
+
+  const crest = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.075, 0.075, 0.018, 20),
+    new THREE.MeshStandardMaterial({
+      color: 0xdca554,
+      emissive: 0xd99e4e,
+      emissiveIntensity: 0.25,
+      roughness: 0.3,
+      metalness: 0.45
+    })
+  );
+  crest.position.set(0.02, 0.052, 0.02);
+
+  const tabColors = [0xc87d4b, 0x5b8a72, 0x4f7cac, 0x9c6b98];
+  tabColors.forEach((hex, idx) => {
+    const tab = new THREE.Mesh(
+      new THREE.BoxGeometry(0.045, 0.016, 0.08),
+      new THREE.MeshStandardMaterial({ color: hex, roughness: 0.4 })
+    );
+    tab.position.set(0.23, 0.015, -0.15 + idx * 0.1);
+    group.add(tab);
+  });
+
+  group.add(cover, spine, crest);
+  return group;
+}
+
 function buildWorkerCharacter(
   cfg: WorkerStyleConfig,
   tex: OfficeTextureSet
@@ -361,7 +464,7 @@ function buildWorkerCharacter(
   const rightArm = makeArm(1);
   bodyPivot.add(leftArm, rightArm);
 
-  // Head Group (head, hair, eyes, and distinct role accessory!)
+  // Head Group (head, hair, eyes, and distinct role accessory)
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 1.03, 0.01);
 
@@ -626,20 +729,6 @@ function buildWorkstation(
 
   addContactShadow(root, tex.contactShadow, 0, 0.032, 0.12, 1.15, 0.38);
 
-  // Brass Relay Receiver Post on back-center edge of desk, cleanly behind monitor stand
-  const relayPost = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.045, 0.06, 0.14, 12),
-    new THREE.MeshStandardMaterial({ color: 0xc59a6b, roughness: 0.35, metalness: 0.65 })
-  );
-  relayPost.position.set(0, 0.82, -0.37);
-  relayPost.castShadow = true;
-  const relayCap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.052, 12, 10),
-    new THREE.MeshStandardMaterial({ color: cfg.vestHex, roughness: 0.35, metalness: 0.2 })
-  );
-  relayCap.position.set(0, 0.9, -0.37);
-  root.add(relayPost, relayCap);
-
   // Desk Hit Proxy on Layer 1 so clicking either the character or their workstation desk works
   const deskHitProxy = new THREE.Mesh(
     new THREE.BoxGeometry(1.65, 1.25, 1.15),
@@ -650,21 +739,19 @@ function buildWorkstation(
   deskHitProxy.userData.workerId = cfg.id;
   root.add(deskHitProxy);
 
-  // Build articulated worker character (added to diorama root in world space!)
+  // Build articulated worker character and their deliverable file packet
   const workerParts = buildWorkerCharacter(cfg, tex);
+  const packetMesh = buildDeliverablePacket(cfg.vestHex);
 
   // Compute world-space targets from station matrixWorld
   root.updateMatrixWorld(true);
-  const focusCameraPos = new THREE.Vector3(cfg.camSideSign * 2.15, 2.05, 1.95).applyMatrix4(
+  const focusCameraPos = new THREE.Vector3(cfg.camSideSign * 1.95, 2.05, 1.95).applyMatrix4(
     root.matrixWorld
   );
   const focusTargetPos = new THREE.Vector3(0, 0.88, 0.14).applyMatrix4(root.matrixWorld);
   const lampLightWorldPos = new THREE.Vector3(-0.45, 0.98, 0.02).applyMatrix4(root.matrixWorld);
-  const packetAnchor = new THREE.Vector3(0, 0.92, -0.37).applyMatrix4(root.matrixWorld);
-  const rearLeftAnchor = new THREE.Vector3(-0.88, 0.88, -0.58).applyMatrix4(root.matrixWorld);
-  const rearRightAnchor = new THREE.Vector3(0.88, 0.88, -0.58).applyMatrix4(root.matrixWorld);
   const seatWorldPos = new THREE.Vector3(0, 0, 0.52).applyMatrix4(root.matrixWorld);
-  const seatEntryWorldPos = new THREE.Vector3(0, 0, 1.05).applyMatrix4(root.matrixWorld);
+  const seatEntryWorldPos = new THREE.Vector3(0, 0, 1.1).applyMatrix4(root.matrixWorld);
   const deskFacingYaw = cfg.rotationY + Math.PI;
 
   return {
@@ -688,12 +775,112 @@ function buildWorkstation(
     deskHitProxy,
     focusCameraPos,
     focusTargetPos,
-    packetAnchor,
-    rearLeftAnchor,
-    rearRightAnchor,
     seatWorldPos,
     seatEntryWorldPos,
-    deskFacingYaw
+    deskFacingYaw,
+    dropOffPos: new THREE.Vector3(...cfg.dropOffPos),
+    dropOffYaw: cfg.dropOffYaw,
+    tableSlotPos: new THREE.Vector3(...cfg.tableSlotPos),
+    packetMesh
+  };
+}
+
+function buildCenterCollaborationTable(
+  tex: OfficeTextureSet,
+  slots: Array<{ slotPos: THREE.Vector3; accentHex: number }>
+): {
+  tableGroup: THREE.Group;
+  combineGlowMaterial: THREE.MeshBasicMaterial;
+  combineGlowRing: THREE.Mesh;
+  finalReportGroup: THREE.Group;
+} {
+  const tableGroup = new THREE.Group();
+  const centerX = 0;
+  const centerZ = 0.85;
+
+  const oakTopMat = new THREE.MeshStandardMaterial({ color: 0xd9be9e, roughness: 0.62 });
+  const frameMat = new THREE.MeshStandardMaterial({
+    color: 0x574e47,
+    roughness: 0.45,
+    metalness: 0.35
+  });
+
+  // Main Center Table Top (2.20 x 0.08 x 1.30)
+  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 1.3), oakTopMat);
+  tableTop.position.set(centerX, 0.72, centerZ);
+  tableTop.castShadow = true;
+  tableTop.receiveShadow = true;
+  tableGroup.add(tableTop);
+
+  // Subtle under-apron frame for craftsmanship
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.06, 1.04), frameMat);
+  apron.position.set(centerX, 0.65, centerZ);
+  tableGroup.add(apron);
+
+  // 4 Sturdy Legs
+  const legGeo = new THREE.CylinderGeometry(0.042, 0.032, 0.68, 12);
+  [
+    [-0.94, 0.34, centerZ - 0.5],
+    [0.94, 0.34, centerZ - 0.5],
+    [-0.94, 0.34, centerZ + 0.5],
+    [0.94, 0.34, centerZ + 0.5]
+  ].forEach(([lx, ly, lz]) => {
+    const leg = new THREE.Mesh(legGeo, frameMat);
+    leg.position.set(lx, ly, lz);
+    leg.castShadow = true;
+    tableGroup.add(leg);
+  });
+
+  // Soft Linen Center Runner
+  const runner = new THREE.Mesh(
+    new THREE.BoxGeometry(1.78, 0.012, 0.96),
+    new THREE.MeshStandardMaterial({ color: 0xf4ece0, roughness: 0.88 })
+  );
+  runner.position.set(centerX, 0.766, centerZ);
+  runner.receiveShadow = true;
+  tableGroup.add(runner);
+
+  // 4 Subtle Coaster Pads marking where each worker drops off their file
+  slots.forEach(({ slotPos, accentHex }) => {
+    const pad = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.01, 0.36),
+      new THREE.MeshStandardMaterial({
+        color: accentHex,
+        roughness: 0.78
+      })
+    );
+    pad.position.set(slotPos.x, 0.774, slotPos.z);
+    tableGroup.add(pad);
+  });
+
+  // Soft Combine Halo Ring at table center (illuminated smoothly during COMBINING)
+  const combineGlowMaterial = new THREE.MeshBasicMaterial({
+    color: 0xffd58c,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const combineGlowRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.18, 0.56, 36),
+    combineGlowMaterial
+  );
+  combineGlowRing.rotation.x = -Math.PI / 2;
+  combineGlowRing.position.set(centerX, 0.778, centerZ);
+  tableGroup.add(combineGlowRing);
+
+  // Combined Final Report Dossier (revealed at table center once combine finishes)
+  const finalReportGroup = buildFinalCombinedReport();
+  finalReportGroup.position.set(centerX, 0.822, centerZ);
+  tableGroup.add(finalReportGroup);
+
+  addContactShadow(tableGroup, tex.contactShadow, centerX, 0.032, centerZ, 1.55, 0.42);
+
+  return {
+    tableGroup,
+    combineGlowMaterial,
+    combineGlowRing,
+    finalReportGroup
   };
 }
 
@@ -724,16 +911,16 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
   floorMesh.receiveShadow = true;
   root.add(floorMesh);
 
-  // Cozy Center Woven Rug
+  // Cozy Center Woven Rug framing the U-courtyard & collaboration table
   const rug = new THREE.Mesh(
-    new THREE.BoxGeometry(8.2, 0.02, 4.9),
+    new THREE.BoxGeometry(5.5, 0.02, 3.85),
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: tex.wovenRug,
       roughness: 0.92
     })
   );
-  rug.position.set(0, 0.015, -0.1);
+  rug.position.set(0, 0.015, 0.25);
   rug.receiveShadow = true;
   root.add(rug);
 
@@ -798,7 +985,7 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
   corkFace.position.set(0.05, 1.48, -4.06);
   root.add(corkFrame, corkFace);
 
-  // 3. Archival Shelves & Cozy Plants
+  // 3. Archival Shelves, Cozy Plants & Warm Standing Floor Lamp
   const leftShelf = buildArchiveShelf(tex);
   leftShelf.position.set(-3.45, 0, -3.72);
   root.add(leftShelf);
@@ -847,7 +1034,7 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
   addContactShadow(standLampGroup, tex.contactShadow, 0, 0.02, 0, 0.42, 0.35);
   root.add(standLampGroup);
 
-  // 4. Build all 4 Workstations & Independent World-Space Workers
+  // 4. Build all 4 U-Formation Workstations, Workers, and Deliverable File Packets
   const stations = {} as Record<WorkerId, StationInstance>;
   const interactiveProxies: THREE.Mesh[] = [];
 
@@ -857,79 +1044,33 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
     interactiveProxies.push(station.hitProxy, station.deskHitProxy);
     root.add(station.root);
     root.add(station.workerGroup);
+    root.add(station.packetMesh);
   });
 
-  // 5. Data Relay Conduit Curve linking Desks 1 -> 2 -> 3 -> 4 strictly behind monitors
-  const relayPoints = [
-    stations.parser.rearLeftAnchor.clone().setY(0.76),
-    stations.parser.packetAnchor.clone(),
-    stations.parser.rearRightAnchor.clone(),
-    new THREE.Vector3(-2.58, 0.88, -0.95),
-    stations.quality.rearLeftAnchor.clone(),
-    stations.quality.packetAnchor.clone(),
-    stations.quality.rearRightAnchor.clone(),
-    new THREE.Vector3(0.05, 0.94, -1.98),
-    stations.stats.rearLeftAnchor.clone(),
-    stations.stats.packetAnchor.clone(),
-    stations.stats.rearRightAnchor.clone(),
-    new THREE.Vector3(2.62, 0.88, -0.95),
-    stations.summary.rearLeftAnchor.clone(),
-    stations.summary.packetAnchor.clone(),
-    stations.summary.rearRightAnchor.clone().setY(0.76)
-  ];
-  const relayCurve = new THREE.CatmullRomCurve3(relayPoints);
+  // 5. Center Collaboration Table (replaces old overhead relay pipe)
+  const { tableGroup, combineGlowMaterial, combineGlowRing, finalReportGroup } =
+    buildCenterCollaborationTable(
+      tex,
+      WORKER_CONFIGS.map((cfg) => ({
+        slotPos: stations[cfg.id].tableSlotPos,
+        accentHex: cfg.vestHex
+      }))
+    );
+  root.add(tableGroup);
 
-  const conduitGeo = new THREE.TubeGeometry(relayCurve, 72, 0.032, 10, false);
-  const conduitMat = new THREE.MeshStandardMaterial({
-    color: 0xc59a6b,
-    roughness: 0.32,
-    metalness: 0.68
-  });
-  const conduitMesh = new THREE.Mesh(conduitGeo, conduitMat);
-  conduitMesh.castShadow = true;
-  root.add(conduitMesh);
-
-  // 6. Animated Data Packet Capsule (hidden during IDLE_ROAM)
-  const packetGroup = new THREE.Group();
-  packetGroup.visible = false;
-  const packetCoreMaterial = new THREE.MeshStandardMaterial({
-    color: 0xe6a15c,
-    emissive: 0xd9863b,
-    emissiveIntensity: 0.55,
-    roughness: 0.25,
-    metalness: 0.15
-  });
-  const packetCore = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.16), packetCoreMaterial);
-  packetCore.castShadow = true;
-  const packetShell = new THREE.Mesh(
-    new THREE.BoxGeometry(0.29, 0.21, 0.21),
-    new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.32,
-      roughness: 0.1,
-      depthWrite: false
-    })
-  );
-  const packetTab = new THREE.Mesh(
-    new THREE.BoxGeometry(0.11, 0.04, 0.12),
-    new THREE.MeshStandardMaterial({ color: 0x5b8a72, roughness: 0.4 })
-  );
-  packetTab.position.set(-0.05, 0.1, 0);
-  packetGroup.add(packetCore, packetShell, packetTab);
-  root.add(packetGroup);
-
-  const activeDeskLight = new THREE.PointLight(0xffd79e, 0.0, 4.2, 1.6);
-  activeDeskLight.position.set(0, 1.0, 0);
+  const activeDeskLight = new THREE.PointLight(0xffd79e, 0.0, 4.6, 1.5);
+  activeDeskLight.position.set(0, 1.35, 0.85);
   root.add(activeDeskLight);
 
   return {
     root,
     stations,
     interactiveProxies,
-    relayCurve,
-    packetGroup,
-    packetCoreMaterial,
+    centerTablePos: new THREE.Vector3(0, 0.822, 0.85),
+    centerTableLightPos: new THREE.Vector3(0, 1.48, 0.85),
+    combineGlowMaterial,
+    combineGlowRing,
+    finalReportGroup,
     windowGlassMaterial,
     floorShadeMaterial,
     floorLampLight,

@@ -135,6 +135,9 @@ export default function App() {
     if (officePhase === 'WORKING') {
       return `Tahap ${activeRole.stepNumber}/4: ${activeRole.title}`;
     }
+    if (officePhase === 'COMBINING') {
+      return 'Menyatukan 4 berkas di meja tengah...';
+    }
     return profile
       ? `Selesai · Skor Kesehatan ${profile.summary.healthScorePct}%`
       : 'Profiling selesai';
@@ -179,9 +182,11 @@ export default function App() {
                   color:
                     officePhase === 'WORKING'
                       ? activeRole.accentColor
-                      : officePhase === 'COMPLETED_IDLE'
-                        ? '#5B8A72'
-                        : '#7B6F63'
+                      : officePhase === 'COMBINING'
+                        ? '#D98A3C'
+                        : officePhase === 'COMPLETED_IDLE'
+                          ? '#5B8A72'
+                          : '#7B6F63'
                 }}
               >
                 {phaseHeadline}

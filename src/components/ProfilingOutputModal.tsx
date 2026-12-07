@@ -89,7 +89,9 @@ export function ProfilingOutputModal({
                 <span className="inline-flex items-center gap-1 font-medium text-[#c87d4b]">
                   <Clock3 className="w-3.5 h-3.5" />
                   <span>
-                    Sedang Berjalan (Tahap {activeRole.stepNumber}/4: {activeRole.title})
+                    {officePhase === 'COMBINING'
+                      ? 'Menyatukan 4 Berkas di Meja Tengah...'
+                      : `Sedang Berjalan (Tahap ${activeRole.stepNumber}/4: ${activeRole.title})`}
                   </span>
                 </span>
               )}
@@ -137,13 +139,16 @@ export function ProfilingOutputModal({
               <p className="mt-1.5 text-sm text-[#63584f] leading-relaxed">
                 {officePhase === 'RUSH_TO_DESK'
                   ? 'Keempat pekerja sedang bergegas menuju meja kerja masing-masing sebelum memulai pemrosesan CSV.'
-                  : `Saat ini ${activeRole.title} (Tahap ${activeRole.stepNumber} dari 4) sedang memproses dataset. Tabel profil lengkap akan tampil otomatis setelah Summary Builder selesai.`}
+                  : officePhase === 'COMBINING'
+                    ? 'Keempat berkas hasil kerja sedang digabungkan di meja tengah menjadi laporan profil akhir.'
+                    : `Saat ini ${activeRole.title} (Tahap ${activeRole.stepNumber} dari 4) sedang memproses dataset. Tabel profil lengkap akan tampil otomatis setelah penggabungan selesai.`}
               </p>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full max-w-xl mt-2">
               {WORKER_ROLES.map((role) => {
                 const isDone =
-                  officePhase === 'WORKING' && role.stepNumber < activeRole.stepNumber;
+                  officePhase === 'COMBINING' ||
+                  (officePhase === 'WORKING' && role.stepNumber < activeRole.stepNumber);
                 const isCurrent = officePhase === 'WORKING' && role.id === activeStage;
                 return (
                   <div

@@ -5,6 +5,7 @@ import {
   WorkerId,
   WorkerLiveState
 } from '../utils/csvProfiler';
+import { WorkerAvatar } from './WorkerAvatar';
 
 interface WorkerDetailCardProps {
   workerId: WorkerId;
@@ -50,17 +51,25 @@ export function WorkerDetailCard({
       aria-label={`Detail tugas ${role.title}`}
       className="fixed top-4 right-4 z-20 w-[370px] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-140px)] overflow-y-auto bg-[#fcfaf6] border border-[#dcd2c4] rounded-2xl shadow-[0_14px_38px_rgba(44,38,33,0.1)] p-5 text-[#2c2621]"
     >
-      {/* Header row: quiet metadata + close */}
+      {/* Header row: avatar + quiet metadata + close */}
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="text-xs text-[#6d6157] font-medium">
-            Tahap 0{role.stepNumber}
-            <span className="mx-1.5" aria-hidden="true">·</span>
-            <span style={{ color: role.accentColor }}>{statusText}</span>
+        <div className="flex items-center gap-3 min-w-0">
+          <WorkerAvatar
+            workerId={workerId}
+            workerState={workerState}
+            accentColor={role.accentColor}
+            size="lg"
+          />
+          <div className="min-w-0">
+            <div className="text-xs text-[#6d6157] font-medium truncate">
+              Tahap 0{role.stepNumber}
+              <span className="mx-1.5" aria-hidden="true">·</span>
+              <span style={{ color: role.accentColor }}>{statusText}</span>
+            </div>
+            <h2 className="mt-0.5 text-lg font-bold tracking-tight text-[#2c2621] truncate">
+              {role.title}
+            </h2>
           </div>
-          <h2 className="mt-1 text-lg font-bold tracking-tight text-[#2c2621]">
-            {role.title}
-          </h2>
         </div>
 
         <button

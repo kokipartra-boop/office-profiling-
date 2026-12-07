@@ -17,6 +17,7 @@ export interface WorkerRoleMetadata {
   stepNumber: number;
   title: string;
   shortLabel: string;
+  sidebarSummary: string;
   accentColor: string;
   primaryDuty: string;
   checkExamples: string[];
@@ -28,6 +29,7 @@ export const WORKER_ROLES: WorkerRoleMetadata[] = [
     stepNumber: 1,
     title: 'Parser Worker',
     shortLabel: 'Parser',
+    sidebarSummary: 'Delimiter, encoding & struktur tabel',
     accentColor: '#C87D4B',
     primaryDuty:
       'Membaca stream CSV mentah dari folder masuk, mengenali karakter pemisah (delimiter) dan encoding teks, lalu memetakan header serta dimensi baris dan kolom.',
@@ -42,6 +44,7 @@ export const WORKER_ROLES: WorkerRoleMetadata[] = [
     stepNumber: 2,
     title: 'Quality Inspector',
     shortLabel: 'Inspector',
+    sidebarSummary: 'Missing value, tipe & duplikasi',
     accentColor: '#5B8A72',
     primaryDuty:
       'Memeriksa integritas isi setiap sel: melacak nilai kosong (missing values), menyimpulkan tipe data per kolom, mengecek format tanggal/angka, dan menandai baris duplikat.',
@@ -56,6 +59,7 @@ export const WORKER_ROLES: WorkerRoleMetadata[] = [
     stepNumber: 3,
     title: 'Stats Analyst',
     shortLabel: 'Analyst',
+    sidebarSummary: 'Statistik ringkas & deteksi outlier',
     accentColor: '#4F7CAC',
     primaryDuty:
       'Menghitung statistik ringkas untuk kolom numerik utama (minimum, maksimum, rata-rata, median), memetakan distribusi kategori, serta mendeteksi nilai ekstrem (outlier).',
@@ -70,6 +74,7 @@ export const WORKER_ROLES: WorkerRoleMetadata[] = [
     stepNumber: 4,
     title: 'Summary Builder',
     shortLabel: 'Summary',
+    sidebarSummary: 'Kompilasi ringkasan profil akhir',
     accentColor: '#9C6B98',
     primaryDuty:
       'Menggabungkan temuan struktur, kualitas data, dan statistik menjadi kartu ringkasan data profiling yang siap dibaca oleh tim analis maupun pemilik bisnis.',

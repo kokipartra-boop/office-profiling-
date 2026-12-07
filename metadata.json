@@ -1,0 +1,6 @@
+{
+  "name": "Mini Data Profiling Office",
+  "description": "Interactive 3D cozy-tech diorama showcasing a 4-stage CSV data profiling workflow.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,5 +1,17 @@
 import * as THREE from 'three';
 
+export type CharacterTextureId = 'parser' | 'quality' | 'stats' | 'summary' | 'leader';
+
+export interface CharacterPixelTextures {
+  headFaces: THREE.CanvasTexture[]; // [+x, -x, +y, -y, +z, -z]
+  torsoFaces: THREE.CanvasTexture[]; // [+x, -x, +y, -y, +z, -z]
+  sleeve: THREE.CanvasTexture;
+  hand: THREE.CanvasTexture;
+  pants: THREE.CanvasTexture;
+  shoe: THREE.CanvasTexture;
+  cap: THREE.CanvasTexture;
+}
+
 export interface OfficeTextureSet {
   woodFloor: THREE.CanvasTexture;
   woodBump: THREE.CanvasTexture;
@@ -7,7 +19,12 @@ export interface OfficeTextureSet {
   plasterWall: THREE.CanvasTexture;
   corkboard: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
-  screenTextures: Record<'parser' | 'quality' | 'stats' | 'summary', THREE.CanvasTexture>;
+  screenTextures: Record<CharacterTextureId, THREE.CanvasTexture>;
+  characterSkins: Record<CharacterTextureId, CharacterPixelTextures>;
+  courtyardGrass: THREE.CanvasTexture;
+  courtyardStone: THREE.CanvasTexture;
+  soilSide: THREE.CanvasTexture;
+  voxelLeaf: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -217,7 +234,7 @@ function createContactShadowTexture(): THREE.CanvasTexture {
 }
 
 function createMonitorScreenTexture(
-  variant: 'parser' | 'quality' | 'stats' | 'summary',
+  variant: 'parser' | 'quality' | 'stats' | 'summary' | 'leader',
   maxAnisotropy: number
 ): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(256, 160);
@@ -230,13 +247,15 @@ function createMonitorScreenTexture(
     parser: '#c87d4b',
     quality: '#5b8a72',
     stats: '#4f7cac',
-    summary: '#9c6b98'
+    summary: '#9c6b98',
+    leader: '#354b45'
   };
   const titles = {
     parser: '01 PARSER · CSV',
     quality: '02 QUALITY AUDIT',
     stats: '03 STATS & IQR',
-    summary: '04 PROFILE CARD'
+    summary: '04 PROFILE CARD',
+    leader: '00 LEAD COMMAND'
   };
 
   ctx.fillStyle = headerColors[variant];
@@ -290,6 +309,28 @@ function createMonitorScreenTexture(
     ctx.moveTo(16, 134);
     ctx.lineTo(240, 134);
     ctx.stroke();
+  } else if (variant === 'leader') {
+    // Executive delegation overview: 4 team nodes flowing into center combine badge
+    const nodes = [
+      { x: 20, color: '#c87d4b', label: '01' },
+      { x: 74, color: '#5b8a72', label: '02' },
+      { x: 128, color: '#4f7cac', label: '03' },
+      { x: 182, color: '#9c6b98', label: '04' }
+    ];
+    nodes.forEach((n) => {
+      ctx.fillStyle = '#f2ece2';
+      ctx.fillRect(n.x, 44, 46, 36);
+      ctx.fillStyle = n.color;
+      ctx.fillRect(n.x, 44, 46, 8);
+      ctx.fillStyle = '#3a322b';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText(n.label, n.x + 15, 70);
+    });
+    ctx.fillStyle = '#e8dfd2';
+    ctx.fillRect(20, 96, 208, 44);
+    ctx.fillStyle = '#354b45';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText('DELEGATE -> CENTER COMBINE', 30, 122);
   } else {
     // Summary score card
     ctx.fillStyle = '#f3ece4';
@@ -315,6 +356,449 @@ function createMonitorScreenTexture(
   return tex;
 }
 
+interface CharacterSkinSpec {
+  skin: string;
+  skinLight: string;
+  skinShade: string;
+  cheek: string;
+  hair: string;
+  hairLight: string;
+  hairDark: string;
+  shirt: string;
+  shirtShade: string;
+  vest: string;
+  vestLight: string;
+  vestDark: string;
+  pants: string;
+  pantsShade: string;
+  shoe: string;
+  shoeSole: string;
+  eyeColor: string;
+  mouthColor: string;
+  accent: string;
+  hasTie?: boolean;
+}
+
+const CHARACTER_SKIN_SPECS: Record<CharacterTextureId, CharacterSkinSpec> = {
+  parser: {
+    skin: '#EBBCA0',
+    skinLight: '#F3CBB2',
+    skinShade: '#D9A383',
+    cheek: '#E29E84',
+    hair: '#45352C',
+    hairLight: '#59453A',
+    hairDark: '#342720',
+    shirt: '#F6EFE6',
+    shirtShade: '#E2D8CB',
+    vest: '#C87D4B',
+    vestLight: '#D88E5C',
+    vestDark: '#A86234',
+    pants: '#4B515B',
+    pantsShade: '#3B4049',
+    shoe: '#4A3930',
+    shoeSole: '#2E231D',
+    eyeColor: '#26201D',
+    mouthColor: '#9E6655',
+    accent: '#DFB164'
+  },
+  quality: {
+    skin: '#E3B192',
+    skinLight: '#ECC0A4',
+    skinShade: '#CF9A79',
+    cheek: '#DC9579',
+    hair: '#2C2523',
+    hairLight: '#403633',
+    hairDark: '#1E1917',
+    shirt: '#F1F3EE',
+    shirtShade: '#DCE0D8',
+    vest: '#5B8A72',
+    vestLight: '#6F9F87',
+    vestDark: '#47705B',
+    pants: '#4B515B',
+    pantsShade: '#3B4049',
+    shoe: '#44362E',
+    shoeSole: '#2A211C',
+    eyeColor: '#26201D',
+    mouthColor: '#965E4D',
+    accent: '#D99E4E'
+  },
+  stats: {
+    skin: '#F0C7AB',
+    skinLight: '#F7D5BD',
+    skinShade: '#DCAC8D',
+    cheek: '#E5A68E',
+    hair: '#624432',
+    hairLight: '#7A5741',
+    hairDark: '#4D3425',
+    shirt: '#EEF3F8',
+    shirtShade: '#D7E0EA',
+    vest: '#4F7CAC',
+    vestLight: '#6492C2',
+    vestDark: '#3B638E',
+    pants: '#4B515B',
+    pantsShade: '#3B4049',
+    shoe: '#463830',
+    shoeSole: '#2B221D',
+    eyeColor: '#26201D',
+    mouthColor: '#A06858',
+    accent: '#8CB6E0'
+  },
+  summary: {
+    skin: '#E8B798',
+    skinLight: '#F1C6AA',
+    skinShade: '#D49E7C',
+    cheek: '#DF9B81',
+    hair: '#3B2C2A',
+    hairLight: '#503D3A',
+    hairDark: '#2B1F1E',
+    shirt: '#F6EFF6',
+    shirtShade: '#E2D6E3',
+    vest: '#9C6B98',
+    vestLight: '#B080AC',
+    vestDark: '#7D5179',
+    pants: '#4B515B',
+    pantsShade: '#3B4049',
+    shoe: '#473730',
+    shoeSole: '#2C211D',
+    eyeColor: '#26201D',
+    mouthColor: '#9A6252',
+    accent: '#EAD4E8'
+  },
+  leader: {
+    skin: '#EBC0A3',
+    skinLight: '#F4CEB4',
+    skinShade: '#D7A585',
+    cheek: '#E19E84',
+    hair: '#2D2420',
+    hairLight: '#423630',
+    hairDark: '#1F1815',
+    shirt: '#FBF6EE',
+    shirtShade: '#E7DFD2',
+    vest: '#354B45',
+    vestLight: '#47615A',
+    vestDark: '#253732',
+    pants: '#35393F',
+    pantsShade: '#26292E',
+    shoe: '#362B25',
+    shoeSole: '#211A16',
+    eyeColor: '#26201D',
+    mouthColor: '#9B6352',
+    accent: '#C88B3D',
+    hasTie: true
+  }
+};
+
+function makePixelTexture(
+  width: number,
+  height: number,
+  paint: (px: (x: number, y: number, color: string) => void, rect: (x: number, y: number, w: number, h: number, color: string) => void) => void
+): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(width, height);
+  ctx.imageSmoothingEnabled = false;
+  const px = (x: number, y: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, 1, 1);
+  };
+  const rect = (x: number, y: number, w: number, h: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+  paint(px, rect);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createCharacterPixelTextures(spec: CharacterSkinSpec): CharacterPixelTextures {
+  // 8x8 Face Front (+z)
+  const headFront = makePixelTexture(8, 8, (px, rect) => {
+    rect(0, 0, 8, 8, spec.skin);
+    // Subtle skin shading
+    rect(1, 2, 6, 1, spec.skinLight);
+    rect(0, 7, 8, 1, spec.skinShade);
+    // Hair bangs + side locks
+    rect(0, 0, 8, 2, spec.hair);
+    px(1, 0, spec.hairLight);
+    px(5, 0, spec.hairLight);
+    px(3, 1, spec.hairDark);
+    px(0, 2, spec.hair);
+    px(7, 2, spec.hair);
+    px(1, 1, spec.hair);
+    px(6, 1, spec.hair);
+    // Crisp 2-pixel Minecraft eyes (sclera + iris)
+    px(1, 4, '#FAF6F0');
+    px(2, 4, spec.eyeColor);
+    px(5, 4, spec.eyeColor);
+    px(6, 4, '#FAF6F0');
+    // Subtle eyebrows
+    px(1, 3, spec.hairDark);
+    px(2, 3, spec.hairDark);
+    px(5, 3, spec.hairDark);
+    px(6, 3, spec.hairDark);
+    // Warm cheeks & cozy smile
+    px(1, 5, spec.cheek);
+    px(6, 5, spec.cheek);
+    px(3, 6, spec.mouthColor);
+    px(4, 6, spec.mouthColor);
+  });
+
+  // 8x8 Head Back (-z)
+  const headBack = makePixelTexture(8, 8, (px, rect) => {
+    rect(0, 0, 8, 7, spec.hair);
+    rect(0, 7, 8, 1, spec.skinShade);
+    for (let y = 0; y < 7; y++) {
+      for (let x = 0; x < 8; x++) {
+        if ((x + y * 3) % 5 === 0) px(x, y, spec.hairLight);
+        else if ((x * 2 + y) % 6 === 0) px(x, y, spec.hairDark);
+      }
+    }
+    px(0, 6, spec.skin);
+    px(7, 6, spec.skin);
+  });
+
+  // 8x8 Head Sides (+x / -x)
+  const makeHeadSide = (flip: boolean) =>
+    makePixelTexture(8, 8, (px, rect) => {
+      rect(0, 0, 8, 8, spec.skin);
+      rect(0, 0, 8, 3, spec.hair);
+      rect(flip ? 2 : 0, 3, 6, 3, spec.hair);
+      rect(flip ? 4 : 0, 6, 4, 1, spec.hairDark);
+      px(flip ? 1 : 6, 1, spec.hairLight);
+      px(flip ? 5 : 2, 2, spec.hairLight);
+      // Ear pixel
+      px(flip ? 3 : 4, 4, spec.skinShade);
+      rect(0, 7, 8, 1, spec.skinShade);
+    });
+
+  const headRight = makeHeadSide(true);
+  const headLeft = makeHeadSide(false);
+
+  const headTop = makePixelTexture(8, 8, (px, rect) => {
+    rect(0, 0, 8, 8, spec.hair);
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        if ((x * 3 + y) % 5 === 0) px(x, y, spec.hairLight);
+        else if ((x + y * 2) % 7 === 0) px(x, y, spec.hairDark);
+      }
+    }
+  });
+
+  const headBottom = makePixelTexture(8, 8, (_px, rect) => {
+    rect(0, 0, 8, 8, spec.skinShade);
+    rect(1, 1, 6, 6, spec.skin);
+  });
+
+  // 8x9 Torso Front (+z)
+  const torsoFront = makePixelTexture(8, 9, (px, rect) => {
+    rect(0, 0, 8, 9, spec.vest);
+    // Subtle vest texture weave
+    px(1, 2, spec.vestLight);
+    px(6, 2, spec.vestLight);
+    px(1, 5, spec.vestDark);
+    px(6, 5, spec.vestDark);
+    // Shirt collar & V-front
+    rect(2, 0, 4, 2, spec.shirt);
+    rect(3, 2, 2, 3, spec.shirt);
+    px(2, 0, spec.shirtShade);
+    px(5, 0, spec.shirtShade);
+    // Lapel shadow edges
+    px(2, 2, spec.vestDark);
+    px(5, 2, spec.vestDark);
+    px(2, 3, spec.vestDark);
+    px(5, 3, spec.vestDark);
+
+    if (spec.hasTie) {
+      // Gold executive tie + brass lapel pin
+      rect(3, 1, 2, 1, spec.accent);
+      px(3, 2, spec.accent);
+      px(4, 2, spec.accent);
+      px(3, 3, spec.accent);
+      px(4, 3, '#B5792E');
+      px(3, 4, spec.accent);
+      px(4, 4, spec.accent);
+      px(3, 5, '#B5792E');
+      px(4, 5, spec.accent);
+      px(3, 6, spec.accent);
+      px(1, 2, '#DFB164'); // Brass lapel pin
+    } else {
+      // Role chest pocket & badge
+      rect(5, 3, 2, 2, spec.vestDark);
+      px(5, 3, spec.accent);
+      px(3, 5, spec.vestDark);
+      px(3, 6, spec.vestDark);
+    }
+
+    // Belt row at waist (row 7)
+    rect(0, 7, 8, 1, '#3A322C');
+    rect(3, 7, 2, 1, spec.accent);
+    rect(0, 8, 8, 1, spec.vestDark);
+  });
+
+  const torsoBack = makePixelTexture(8, 9, (px, rect) => {
+    rect(0, 0, 8, 9, spec.vest);
+    rect(2, 0, 4, 1, spec.shirtShade);
+    px(1, 2, spec.vestLight);
+    px(6, 3, spec.vestLight);
+    px(2, 5, spec.vestDark);
+    px(5, 5, spec.vestDark);
+    rect(0, 7, 8, 1, '#3A322C');
+    rect(0, 8, 8, 1, spec.vestDark);
+  });
+
+  const torsoSide = makePixelTexture(4, 9, (px, rect) => {
+    rect(0, 0, 4, 9, spec.vest);
+    px(1, 2, spec.vestLight);
+    px(2, 5, spec.vestDark);
+    rect(0, 7, 4, 1, '#3A322C');
+    rect(0, 8, 4, 1, spec.vestDark);
+  });
+
+  const torsoTop = makePixelTexture(8, 4, (_px, rect) => {
+    rect(0, 0, 8, 4, spec.vest);
+    rect(2, 1, 4, 2, spec.shirt);
+  });
+
+  const torsoBottom = makePixelTexture(8, 4, (_px, rect) => {
+    rect(0, 0, 8, 4, spec.vestDark);
+  });
+
+  // Sleeve (4x5), Hand (4x4), Pants (4x6), Shoe (4x4), Cap (8x8)
+  const sleeveColor = spec.hasTie ? spec.vest : spec.shirt;
+  const sleeveLight = spec.hasTie ? spec.vestLight : '#FFFFFF';
+  const sleeveDark = spec.hasTie ? spec.vestDark : spec.shirtShade;
+  const sleeve = makePixelTexture(4, 5, (px, rect) => {
+    rect(0, 0, 4, 5, sleeveColor);
+    rect(0, 0, 4, 1, sleeveLight);
+    px(1, 2, sleeveLight);
+    px(2, 3, sleeveDark);
+    rect(0, 4, 4, 1, spec.shirtShade);
+  });
+
+  const hand = makePixelTexture(4, 4, (px, rect) => {
+    rect(0, 0, 4, 4, spec.skin);
+    rect(0, 0, 4, 1, spec.shirt);
+    px(1, 1, spec.skinLight);
+    rect(0, 3, 4, 1, spec.skinShade);
+  });
+
+  const pants = makePixelTexture(4, 6, (px, rect) => {
+    rect(0, 0, 4, 6, spec.pants);
+    px(1, 1, spec.pantsShade);
+    px(2, 3, spec.pantsShade);
+    rect(0, 5, 4, 1, spec.pantsShade);
+  });
+
+  const shoe = makePixelTexture(4, 4, (px, rect) => {
+    rect(0, 0, 4, 3, spec.shoe);
+    px(1, 0, '#6B5549');
+    px(2, 0, '#6B5549');
+    rect(0, 3, 4, 1, spec.shoeSole);
+  });
+
+  const cap = makePixelTexture(8, 8, (px, rect) => {
+    rect(0, 0, 8, 8, spec.vest);
+    rect(1, 1, 6, 6, spec.vestLight);
+    px(3, 3, spec.vest);
+    px(4, 4, spec.vest);
+    rect(0, 7, 8, 1, spec.vestDark);
+  });
+
+  return {
+    headFaces: [headRight, headLeft, headTop, headBottom, headFront, headBack],
+    torsoFaces: [torsoSide, torsoSide, torsoTop, torsoBottom, torsoFront, torsoBack],
+    sleeve,
+    hand,
+    pants,
+    shoe,
+    cap
+  };
+}
+
+function createCourtyardPixelTextures(): {
+  courtyardGrass: THREE.CanvasTexture;
+  courtyardStone: THREE.CanvasTexture;
+  soilSide: THREE.CanvasTexture;
+  voxelLeaf: THREE.CanvasTexture;
+} {
+  // 16x16 muted cozy sage-meadow semi-pixel grass tile
+  const courtyardGrass = makePixelTexture(16, 16, (px, rect) => {
+    const tones = ['#9ab08e', '#a1b795', '#92a886', '#8da381'];
+    rect(0, 0, 16, 16, tones[0]);
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        const hash = (x * 17 + y * 31 + x * y * 7) % 19;
+        if (hash < 4) px(x, y, tones[1]);
+        else if (hash < 8) px(x, y, tones[2]);
+        else if (hash === 10) px(x, y, tones[3]);
+      }
+    }
+    // Delicate sparse warm clover blades
+    px(3, 5, '#b2c49c');
+    px(11, 12, '#b2c49c');
+    px(13, 3, '#b8c8a2');
+  });
+  courtyardGrass.wrapS = THREE.RepeatWrapping;
+  courtyardGrass.wrapT = THREE.RepeatWrapping;
+  courtyardGrass.repeat.set(13, 9);
+
+  // 16x16 warm limestone semi-pixel paver / walkway tile
+  const courtyardStone = makePixelTexture(16, 16, (px, rect) => {
+    rect(0, 0, 16, 16, '#dfd5c6');
+    rect(0, 0, 16, 1, '#eae2d5');
+    rect(0, 0, 1, 16, '#eae2d5');
+    rect(0, 15, 16, 1, '#c7baa7');
+    rect(15, 0, 1, 16, '#c7baa7');
+    for (let y = 1; y < 15; y++) {
+      for (let x = 1; x < 15; x++) {
+        const h = (x * 13 + y * 23) % 17;
+        if (h === 0) px(x, y, '#d5c9b8');
+        else if (h === 7) px(x, y, '#e6ddd0');
+      }
+    }
+  });
+  courtyardStone.wrapS = THREE.RepeatWrapping;
+  courtyardStone.wrapT = THREE.RepeatWrapping;
+
+  // 16x8 diorama clay-earth cross-section border
+  const soilSide = makePixelTexture(16, 8, (px, rect) => {
+    rect(0, 0, 16, 2, '#7b8a6b');
+    rect(0, 2, 16, 6, '#9c7f64');
+    for (let x = 0; x < 16; x++) {
+      if (x % 3 === 0) px(x, 1, '#8d9b79');
+      if (x % 4 === 1) px(x, 2, '#7b8a6b');
+      for (let y = 3; y < 8; y++) {
+        const h = (x * 11 + y * 19) % 13;
+        if (h < 2) px(x, y, '#8c7056');
+        else if (h === 6) px(x, y, '#ae9175');
+      }
+    }
+  });
+  soilSide.wrapS = THREE.RepeatWrapping;
+  soilSide.wrapT = THREE.ClampToEdgeWrapping;
+  soilSide.repeat.set(14, 1);
+
+  // 8x8 soft voxel foliage texture
+  const voxelLeaf = makePixelTexture(8, 8, (px, rect) => {
+    rect(0, 0, 8, 8, '#6f946d');
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        const h = (x * 7 + y * 13) % 11;
+        if (h < 3) px(x, y, '#80a67d');
+        else if (h === 4 || h === 8) px(x, y, '#5e815c');
+      }
+    }
+    px(2, 1, '#9ab98f');
+    px(5, 4, '#9ab98f');
+  });
+
+  return { courtyardGrass, courtyardStone, soilSide, voxelLeaf };
+}
+
 export function createOfficeTextures(renderer: THREE.WebGLRenderer): OfficeTextureSet {
   const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const wood = createWoodTextures(maxAnisotropy);
@@ -326,8 +810,17 @@ export function createOfficeTextures(renderer: THREE.WebGLRenderer): OfficeTextu
     parser: createMonitorScreenTexture('parser', maxAnisotropy),
     quality: createMonitorScreenTexture('quality', maxAnisotropy),
     stats: createMonitorScreenTexture('stats', maxAnisotropy),
-    summary: createMonitorScreenTexture('summary', maxAnisotropy)
+    summary: createMonitorScreenTexture('summary', maxAnisotropy),
+    leader: createMonitorScreenTexture('leader', maxAnisotropy)
   };
+  const characterSkins = {
+    parser: createCharacterPixelTextures(CHARACTER_SKIN_SPECS.parser),
+    quality: createCharacterPixelTextures(CHARACTER_SKIN_SPECS.quality),
+    stats: createCharacterPixelTextures(CHARACTER_SKIN_SPECS.stats),
+    summary: createCharacterPixelTextures(CHARACTER_SKIN_SPECS.summary),
+    leader: createCharacterPixelTextures(CHARACTER_SKIN_SPECS.leader)
+  };
+  const courtyard = createCourtyardPixelTextures();
 
   return {
     woodFloor: wood.map,
@@ -337,6 +830,11 @@ export function createOfficeTextures(renderer: THREE.WebGLRenderer): OfficeTextu
     corkboard,
     contactShadow,
     screenTextures,
+    characterSkins,
+    courtyardGrass: courtyard.courtyardGrass,
+    courtyardStone: courtyard.courtyardStone,
+    soilSide: courtyard.soilSide,
+    voxelLeaf: courtyard.voxelLeaf,
     dispose: () => {
       wood.map.dispose();
       wood.bump.dispose();
@@ -344,7 +842,20 @@ export function createOfficeTextures(renderer: THREE.WebGLRenderer): OfficeTextu
       plasterWall.dispose();
       corkboard.dispose();
       contactShadow.dispose();
+      courtyard.courtyardGrass.dispose();
+      courtyard.courtyardStone.dispose();
+      courtyard.soilSide.dispose();
+      courtyard.voxelLeaf.dispose();
       Object.values(screenTextures).forEach((t) => t.dispose());
+      Object.values(characterSkins).forEach((skin) => {
+        skin.headFaces.forEach((t) => t.dispose());
+        skin.torsoFaces.forEach((t) => t.dispose());
+        skin.sleeve.dispose();
+        skin.hand.dispose();
+        skin.pants.dispose();
+        skin.shoe.dispose();
+        skin.cap.dispose();
+      });
     }
   };
 }

@@ -1,9 +1,12 @@
 import { SampleDataset } from '../data/datasets';
 
 export type WorkerId = 'parser' | 'quality' | 'stats' | 'summary';
+export type OfficeEntityId = WorkerId | 'leader';
+export type OfficeViewMode = 'main' | 'leader';
 
 export type OfficePhase =
   | 'IDLE_ROAM'
+  | 'DELEGATING'
   | 'RUSH_TO_DESK'
   | 'WORKING'
   | 'COMBINING'
@@ -17,6 +20,23 @@ export type WorkerLiveState =
   | 'DELIVERING'
   | 'QUEUED'
   | 'DONE';
+
+export type LeaderLiveState =
+  | 'IDLE_STANDBY'
+  | 'DELEGATING'
+  | 'SUPERVISING'
+  | 'COMBINING'
+  | 'COMPLETED';
+
+export const LEADER_ROLE = {
+  id: 'leader' as const,
+  title: 'Pemimpin & Pendelegasi',
+  shortLabel: 'Pemimpin',
+  sidebarSummary: 'Koordinator alur & delegasi tugas tim',
+  accentColor: '#354B45',
+  primaryDuty:
+    'Memimpin ruangan kendali utama, menerima berkas CSV masuk, mendelegasikan tugas ke keempat worker formasi U, serta memantau penyatuan laporan akhir di meja tengah.'
+};
 
 export interface WorkerRoleMetadata {
   id: WorkerId;

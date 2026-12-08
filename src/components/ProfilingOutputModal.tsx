@@ -89,9 +89,11 @@ export function ProfilingOutputModal({
                 <span className="inline-flex items-center gap-1 font-medium text-[#c87d4b]">
                   <Clock3 className="w-3.5 h-3.5" />
                   <span>
-                    {officePhase === 'COMBINING'
-                      ? 'Menyatukan 4 Berkas di Meja Tengah...'
-                      : `Sedang Berjalan (Tahap ${activeRole.stepNumber}/4: ${activeRole.title})`}
+                    {officePhase === 'DELEGATING'
+                      ? 'Pemimpin Mendelegasikan Tugas...'
+                      : officePhase === 'COMBINING'
+                        ? 'Menyatukan 4 Berkas di Meja Tengah...'
+                        : `Sedang Berjalan (Tahap ${activeRole.stepNumber}/4: ${activeRole.title})`}
                   </span>
                 </span>
               )}
@@ -137,11 +139,13 @@ export function ProfilingOutputModal({
                 Estafet Profiling Sedang Berjalan
               </h3>
               <p className="mt-1.5 text-sm text-[#63584f] leading-relaxed">
-                {officePhase === 'RUSH_TO_DESK'
-                  ? 'Keempat pekerja sedang bergegas menuju meja kerja masing-masing sebelum memulai pemrosesan CSV.'
-                  : officePhase === 'COMBINING'
-                    ? 'Keempat berkas hasil kerja sedang digabungkan di meja tengah menjadi laporan profil akhir.'
-                    : `Saat ini ${activeRole.title} (Tahap ${activeRole.stepNumber} dari 4) sedang memproses dataset. Tabel profil lengkap akan tampil otomatis setelah penggabungan selesai.`}
+                {officePhase === 'DELEGATING'
+                  ? 'Pemimpin sedang memberi sinyal delegasi dari ruangannya sebelum keempat worker bergerak menuju meja kerja masing-masing.'
+                  : officePhase === 'RUSH_TO_DESK'
+                    ? 'Keempat pekerja sedang bergegas menuju meja kerja masing-masing sebelum memulai pemrosesan CSV.'
+                    : officePhase === 'COMBINING'
+                      ? 'Keempat berkas hasil kerja sedang digabungkan di meja tengah menjadi laporan profil akhir.'
+                      : `Saat ini ${activeRole.title} (Tahap ${activeRole.stepNumber} dari 4) sedang memproses dataset. Tabel profil lengkap akan tampil otomatis setelah penggabungan selesai.`}
               </p>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full max-w-xl mt-2">

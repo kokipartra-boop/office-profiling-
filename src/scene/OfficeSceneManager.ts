@@ -1,11 +1,18 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { OfficePhase, WorkerId, WorkerLiveState } from '../utils/csvProfiler';
+import {
+  LeaderLiveState,
+  OfficeEntityId,
+  OfficePhase,
+  WorkerId,
+  WorkerLiveState
+} from '../utils/csvProfiler';
 import { buildOfficeDiorama, OfficeDiorama } from './officeModels';
 import { createOfficeTextures, OfficeTextureSet } from './officeTextures';
 import {
   createInitialAgents,
+  lerpAngle,
   stepAgentDeliverToTable,
   stepSingleAgentAtDesk,
   stepSingleAgentIdleRoam,
@@ -17,18 +24,20 @@ export type LightingMode = 'daylight' | 'evening';
 export type SimulationSpeed = 1 | 2;
 
 export interface SceneCallbacks {
-  onSelectWorker: (workerId: WorkerId | null) => void;
-  onHoverWorker: (workerId: WorkerId | null) => void;
+  onSelectWorker: (entityId: OfficeEntityId | null) => void;
+  onHoverWorker: (entityId: OfficeEntityId | null) => void;
   onActiveStageChange: (workerId: WorkerId) => void;
   onPhaseChange: (phase: OfficePhase) => void;
   onWorkerStatesChange: (states: Record<WorkerId, WorkerLiveState>) => void;
+  onLeaderStateChange: (state: LeaderLiveState) => void;
+  onDeliveredChange: (delivered: Record<WorkerId, boolean>) => void;
   onContextLost: (lost: boolean) => void;
 }
 
 const STAGE_ORDER: WorkerId[] = ['parser', 'quality', 'stats', 'summary'];
 
-const DEFAULT_CAMERA_POS = new THREE.Vector3(7.6, 6.2, 8.6);
-const DEFAULT_TARGET_POS = new THREE.Vector3(0, 0.75, -0.2);
+const DEFAULT_CAMERA_POS = new THREE.Vector3(3.3, 9.2, 16.5);
+const DEFAULT_TARGET_POS = new THREE.Vector3(0.75, 0.25, 0.2);
 
 const DAYLIGHT_BG = new THREE.Color(0xeae1d4);
 const EVENING_BG = new THREE.Color(0x2f2a27);
@@ -42,6 +51,7 @@ const _packetPos = new THREE.Vector3();
 const _pointerNdc = new THREE.Vector2();
 const _bgColor = new THREE.Color(0xeae1d4);
 
+const DELEGATION_DURATION_SEC = 1.65;
 const DESK_WORK_DURATION_SEC = 1.55;
 const PLACE_PAUSE_DURATION_SEC = 0.28;
 const COMBINE_DURATION_SEC = 2.1;
@@ -84,6 +94,15 @@ export class OfficeSceneManager {
   private agents: WorkerLocomotionAgent[];
   private seedCounter = { value: 1 };
 
+  private leaderActor = {
+    x: 8.23,
+    z: -1.88,
+    yaw: -0.32,
+    seatedBlend: 1,
+    walkCycle: 0,
+    isMoving: false
+  };
+
   private frameId = 0;
   private disposed = false;
   private officePhase: OfficePhase = 'IDLE_ROAM';
@@ -91,6 +110,7 @@ export class OfficeSceneManager {
   private speedMultiplier: SimulationSpeed = 1;
   private isPlaying = true;
 
+  private delegationTimerSec = 0;
   private activeStageIdx = 0;
   private stageSubPhase: 'DESK_WORK' | 'DELIVERING' = 'DESK_WORK';
   private stageTimerSec = 0;
@@ -105,12 +125,15 @@ export class OfficeSceneManager {
 
   private lastStageId: WorkerId = 'parser';
   private selectedWorkerId: WorkerId | null = null;
-  private hoveredWorkerId: WorkerId | null = null;
+  private isLeaderFocused = false;
+  private hoveredEntityId: OfficeEntityId | null = null;
   private lastTimeMs = 0;
   private elapsedSec = 0;
   private lastRaycastMs = 0;
   private pointerDownPos = { x: 0, y: 0 };
   private lastStatesSignature = '';
+  private lastLeaderState: LeaderLiveState | null = null;
+  private lastDeliveredSignature = '';
 
   // Smooth camera transition targets
   private cameraTransitionActive = false;
@@ -150,7 +173,7 @@ export class OfficeSceneManager {
     // Scene + warm cozy background & matching fog
     this.scene = new THREE.Scene();
     this.scene.background = _bgColor.clone();
-    this.scene.fog = new THREE.Fog(0xeae1d4, 24, 46);
+    this.scene.fog = new THREE.Fog(0xeae1d4, 28, 58);
 
     // Procedural Studio Environment (RoomEnvironment)
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -171,8 +194,8 @@ export class OfficeSceneManager {
     this.controls.enableZoom = true;
     this.controls.enablePan = true;
     this.controls.screenSpacePanning = false;
-    this.controls.minDistance = 4.2;
-    this.controls.maxDistance = 19.5;
+    this.controls.minDistance = 3.8;
+    this.controls.maxDistance = 26.5;
     this.controls.minPolarAngle = 0.25;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.08;
     this.controls.rotateSpeed = 0.85;
@@ -188,6 +211,11 @@ export class OfficeSceneManager {
     this.textures = createOfficeTextures(this.renderer);
     this.diorama = buildOfficeDiorama(this.textures);
     this.scene.add(this.diorama.root);
+
+    this.leaderActor.x = this.diorama.leader.seatWorldPos.x;
+    this.leaderActor.z = this.diorama.leader.seatWorldPos.z;
+    this.leaderActor.yaw = this.diorama.leader.deskFacingYaw;
+    this.leaderActor.seatedBlend = 1;
 
     this.agents = createInitialAgents(
       STAGE_ORDER.map((id) => {
@@ -206,6 +234,7 @@ export class OfficeSceneManager {
       })
     );
     this.syncAgentsToMeshes(null);
+    this.syncLeaderMesh(null);
 
     this.raycaster = new THREE.Raycaster();
     this.raycaster.layers.set(1);
@@ -216,6 +245,7 @@ export class OfficeSceneManager {
 
     this.bindEvents();
     this.emitWorkerStatesIfChanged('parser');
+    this.emitLeaderAndDeliveredIfChanged();
     this.lastTimeMs = performance.now();
     this.tick();
   }
@@ -226,12 +256,12 @@ export class OfficeSceneManager {
     this.scene.add(this.hemiLight);
 
     this.keyLight = new THREE.DirectionalLight(0xfff1d9, 1.65);
-    this.keyLight.position.set(7.5, 11, 6.5);
+    this.keyLight.position.set(8.5, 11.5, 7.0);
     this.keyLight.castShadow = !this.isSoftwareGl;
     this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.camera.near = 1;
-    this.keyLight.shadow.camera.far = 30;
-    const d = 8.5;
+    this.keyLight.shadow.camera.far = 34;
+    const d = 14;
     this.keyLight.shadow.camera.left = -d;
     this.keyLight.shadow.camera.right = d;
     this.keyLight.shadow.camera.top = d;
@@ -250,7 +280,7 @@ export class OfficeSceneManager {
   };
 
   private clampPanTarget = (): void => {
-    this.controls.target.x = THREE.MathUtils.clamp(this.controls.target.x, -4.4, 4.4);
+    this.controls.target.x = THREE.MathUtils.clamp(this.controls.target.x, -4.6, 8.8);
     this.controls.target.y = THREE.MathUtils.clamp(this.controls.target.y, 0.3, 2.4);
     this.controls.target.z = THREE.MathUtils.clamp(this.controls.target.z, -3.5, 3.5);
   };
@@ -295,9 +325,9 @@ export class OfficeSceneManager {
     const hits = this.raycaster.intersectObjects(this.diorama.interactiveProxies, false);
 
     if (hits.length > 0) {
-      const workerId = hits[0].object.userData.workerId as WorkerId | undefined;
-      if (workerId) {
-        this.callbacks.onSelectWorker(workerId);
+      const entityId = hits[0].object.userData.workerId as OfficeEntityId | undefined;
+      if (entityId) {
+        this.callbacks.onSelectWorker(entityId);
       }
     }
   };
@@ -312,10 +342,10 @@ export class OfficeSceneManager {
     const hits = this.raycaster.intersectObjects(this.diorama.interactiveProxies, false);
 
     const nextHover =
-      hits.length > 0 ? ((hits[0].object.userData.workerId as WorkerId) ?? null) : null;
+      hits.length > 0 ? ((hits[0].object.userData.workerId as OfficeEntityId) ?? null) : null;
 
-    if (nextHover !== this.hoveredWorkerId) {
-      this.hoveredWorkerId = nextHover;
+    if (nextHover !== this.hoveredEntityId) {
+      this.hoveredEntityId = nextHover;
       this.renderer.domElement.style.cursor = nextHover ? 'pointer' : 'grab';
       this.callbacks.onHoverWorker(nextHover);
     }
@@ -340,6 +370,8 @@ export class OfficeSceneManager {
     }
     this.diorama.combineGlowMaterial.opacity = 0;
     this.diorama.combineGlowRing.scale.setScalar(1);
+    this.diorama.leader.delegationPulseMaterial.opacity = 0;
+    this.diorama.leader.delegationPulseRing.scale.setScalar(1);
     this.diorama.finalReportGroup.visible = false;
     this.diorama.finalReportGroup.scale.setScalar(1);
     this.diorama.finalReportGroup.position.copy(this.diorama.centerTablePos);
@@ -358,6 +390,7 @@ export class OfficeSceneManager {
   }
 
   public startCsvJob(): void {
+    this.delegationTimerSec = 0;
     this.activeStageIdx = 0;
     this.stageSubPhase = 'DESK_WORK';
     this.stageTimerSec = 0;
@@ -365,18 +398,20 @@ export class OfficeSceneManager {
     this.combineProgress = 0;
     this.lastStageId = 'parser';
     this.isPlaying = true;
-    this.officePhase = 'RUSH_TO_DESK';
+    this.officePhase = 'DELEGATING';
     this.clearTablePackets();
     for (const agent of this.agents) {
       agent.arrivedAtDesk = false;
       agent.pauseTimer = 0;
     }
-    this.callbacks.onPhaseChange('RUSH_TO_DESK');
+    this.callbacks.onPhaseChange('DELEGATING');
     this.callbacks.onActiveStageChange('parser');
     this.emitWorkerStatesIfChanged('parser');
+    this.emitLeaderAndDeliveredIfChanged();
   }
 
   public resetToIdle(): void {
+    this.delegationTimerSec = 0;
     this.activeStageIdx = 0;
     this.stageSubPhase = 'DESK_WORK';
     this.stageTimerSec = 0;
@@ -393,9 +428,19 @@ export class OfficeSceneManager {
     this.callbacks.onPhaseChange('IDLE_ROAM');
     this.callbacks.onActiveStageChange('parser');
     this.emitWorkerStatesIfChanged('parser');
+    this.emitLeaderAndDeliveredIfChanged();
+  }
+
+  public focusLeaderOffice(): void {
+    this.selectedWorkerId = null;
+    this.isLeaderFocused = true;
+    this.desiredCamPos.copy(this.diorama.leader.focusCameraPos);
+    this.desiredTargetPos.copy(this.diorama.leader.focusTargetPos);
+    this.cameraTransitionActive = true;
   }
 
   public focusWorker(workerId: WorkerId | null): void {
+    this.isLeaderFocused = false;
     this.selectedWorkerId = workerId;
     if (workerId) {
       const station = this.diorama.stations[workerId];
@@ -422,6 +467,7 @@ export class OfficeSceneManager {
   }
 
   public resetCamera(): void {
+    this.isLeaderFocused = false;
     this.selectedWorkerId = null;
     this.desiredCamPos.copy(DEFAULT_CAMERA_POS);
     this.desiredTargetPos.copy(DEFAULT_TARGET_POS);
@@ -434,7 +480,7 @@ export class OfficeSceneManager {
     for (let i = 0; i < STAGE_ORDER.length; i++) {
       const id = STAGE_ORDER[i];
       const agent = this.agents[i];
-      if (this.officePhase === 'IDLE_ROAM') {
+      if (this.officePhase === 'IDLE_ROAM' || this.officePhase === 'DELEGATING') {
         nextStates[id] = 'IDLE_ROAM';
       } else if (this.officePhase === 'RUSH_TO_DESK') {
         nextStates[id] = agent.arrivedAtDesk ? 'WAITING_TEAM' : 'RUSH_TO_DESK';
@@ -456,6 +502,149 @@ export class OfficeSceneManager {
     if (sig !== this.lastStatesSignature) {
       this.lastStatesSignature = sig;
       this.callbacks.onWorkerStatesChange(nextStates);
+    }
+  }
+
+  private emitLeaderAndDeliveredIfChanged(): void {
+    let leaderState: LeaderLiveState = 'IDLE_STANDBY';
+    if (this.officePhase === 'DELEGATING') {
+      leaderState = 'DELEGATING';
+    } else if (this.officePhase === 'RUSH_TO_DESK' || this.officePhase === 'WORKING') {
+      leaderState = 'SUPERVISING';
+    } else if (this.officePhase === 'COMBINING') {
+      leaderState = 'COMBINING';
+    } else if (this.officePhase === 'COMPLETED_IDLE') {
+      leaderState = 'COMPLETED';
+    }
+
+    if (leaderState !== this.lastLeaderState) {
+      this.lastLeaderState = leaderState;
+      this.callbacks.onLeaderStateChange(leaderState);
+    }
+
+    const delivSig = STAGE_ORDER.map((id) => (this.packetDelivered[id] ? '1' : '0')).join('');
+    if (delivSig !== this.lastDeliveredSignature) {
+      this.lastDeliveredSignature = delivSig;
+      this.callbacks.onDeliveredChange({ ...this.packetDelivered });
+    }
+  }
+
+  private stepLeaderActor(delta: number): void {
+    const leader = this.diorama.leader;
+    const isDelegating = this.officePhase === 'DELEGATING';
+
+    const targetX = isDelegating ? leader.delegateStandPos.x : leader.seatWorldPos.x;
+    const targetZ = isDelegating ? leader.delegateStandPos.z : leader.seatWorldPos.z;
+    const targetYaw = isDelegating ? leader.delegateFacingYaw : leader.deskFacingYaw;
+
+    const dx = targetX - this.leaderActor.x;
+    const dz = targetZ - this.leaderActor.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (isDelegating) {
+      this.leaderActor.seatedBlend = Math.max(0, this.leaderActor.seatedBlend - delta * 6.0);
+      if (this.leaderActor.seatedBlend < 0.25 && dist > 0.04) {
+        const step = Math.min(dist, delta * 2.1);
+        this.leaderActor.x += (dx / dist) * step;
+        this.leaderActor.z += (dz / dist) * step;
+        this.leaderActor.walkCycle += delta * 9.5;
+        this.leaderActor.isMoving = true;
+        this.leaderActor.yaw = lerpAngle(
+          this.leaderActor.yaw,
+          Math.atan2(dx, dz),
+          1 - Math.exp(-10 * delta)
+        );
+      } else {
+        this.leaderActor.isMoving = false;
+        this.leaderActor.yaw = lerpAngle(
+          this.leaderActor.yaw,
+          targetYaw,
+          1 - Math.exp(-10 * delta)
+        );
+      }
+    } else {
+      if (dist > 0.04) {
+        this.leaderActor.seatedBlend = Math.max(0, this.leaderActor.seatedBlend - delta * 5.0);
+        const step = Math.min(dist, delta * 1.85);
+        this.leaderActor.x += (dx / dist) * step;
+        this.leaderActor.z += (dz / dist) * step;
+        this.leaderActor.walkCycle += delta * 8.5;
+        this.leaderActor.isMoving = true;
+        this.leaderActor.yaw = lerpAngle(
+          this.leaderActor.yaw,
+          Math.atan2(dx, dz),
+          1 - Math.exp(-10 * delta)
+        );
+      } else {
+        this.leaderActor.x = targetX;
+        this.leaderActor.z = targetZ;
+        this.leaderActor.isMoving = false;
+        this.leaderActor.yaw = lerpAngle(
+          this.leaderActor.yaw,
+          targetYaw,
+          1 - Math.exp(-9 * delta)
+        );
+        this.leaderActor.seatedBlend = Math.min(1, this.leaderActor.seatedBlend + delta * 4.8);
+      }
+    }
+  }
+
+  private syncLeaderMesh(activeStage: WorkerId | null): void {
+    const leader = this.diorama.leader;
+    leader.workerGroup.position.set(this.leaderActor.x, 0, this.leaderActor.z);
+    leader.workerGroup.rotation.y = this.leaderActor.yaw;
+
+    const s = this.leaderActor.seatedBlend;
+    const walkSwing = this.leaderActor.isMoving
+      ? Math.sin(this.leaderActor.walkCycle) * 0.38
+      : 0;
+    const walkBob = this.leaderActor.isMoving
+      ? Math.abs(Math.sin(this.leaderActor.walkCycle)) * 0.025
+      : 0;
+
+    leader.bodyPivot.position.y = THREE.MathUtils.lerp(walkBob, -0.02, s);
+    leader.leftHip.rotation.x = THREE.MathUtils.lerp(walkSwing, -Math.PI / 2, s);
+    leader.rightHip.rotation.x = THREE.MathUtils.lerp(-walkSwing, -Math.PI / 2, s);
+    leader.leftKnee.rotation.x = THREE.MathUtils.lerp(0, Math.PI / 2, s);
+    leader.rightKnee.rotation.x = THREE.MathUtils.lerp(0, Math.PI / 2, s);
+
+    if (leader.handheldTablet) {
+      leader.handheldTablet.visible = s < 0.45 && this.officePhase === 'DELEGATING';
+    }
+
+    const t = this.elapsedSec * (this.speedMultiplier === 2 ? 1.4 : 1);
+
+    if (this.officePhase === 'DELEGATING' && s < 0.35 && !this.leaderActor.isMoving) {
+      // Confident delegation gesture facing the glass partition & main team
+      leader.rightArm.rotation.x = -1.65 + Math.sin(t * 7.0) * 0.14;
+      leader.rightArm.rotation.z = 0.18;
+      leader.leftArm.rotation.x = -0.55 + Math.sin(t * 3.0) * 0.06;
+      leader.leftArm.rotation.z = -0.1;
+      leader.headGroup.rotation.y = Math.sin(t * 3.2) * 0.18;
+      leader.headGroup.rotation.x = 0.04;
+    } else {
+      const idleSwing = this.leaderActor.isMoving
+        ? walkSwing * 0.85
+        : Math.sin(this.elapsedSec * 1.2) * 0.03;
+      // Seated forearms & hands rest cleanly above the executive desk surface (y > 0.774)
+      const deskLeftX = -1.67 + Math.sin(t * 1.8) * 0.03;
+      const deskRightX = -1.67 + Math.cos(t * 1.8) * 0.03;
+
+      leader.leftArm.rotation.x = THREE.MathUtils.lerp(-idleSwing, deskLeftX, s);
+      leader.rightArm.rotation.x = THREE.MathUtils.lerp(idleSwing, deskRightX, s);
+      leader.leftArm.rotation.z = THREE.MathUtils.lerp(0, -0.08, s);
+      leader.rightArm.rotation.z = THREE.MathUtils.lerp(0, 0.08, s);
+
+      // Subtle executive gaze toward active station or center table
+      let lookTargetYaw = Math.sin(this.elapsedSec * 0.85) * 0.12;
+      if (this.officePhase === 'WORKING' && activeStage) {
+        const idx = STAGE_ORDER.indexOf(activeStage);
+        lookTargetYaw = -0.15 + idx * 0.08;
+      } else if (this.officePhase === 'COMBINING') {
+        lookTargetYaw = 0.18;
+      }
+      leader.headGroup.rotation.y = THREE.MathUtils.lerp(0, lookTargetYaw, s);
+      leader.headGroup.rotation.x = THREE.MathUtils.lerp(0.02, 0.05, s);
     }
   }
 
@@ -481,16 +670,13 @@ export class OfficeSceneManager {
       const walkSwing = isMoving ? Math.sin(agent.walkCycle) * strideAmp : 0;
       const walkBob = isMoving ? Math.abs(Math.sin(agent.walkCycle)) * 0.025 : 0;
 
-      // Blend body vertical drop from standing (0) to seated on chair (-0.055)
-      station.bodyPivot.position.y = THREE.MathUtils.lerp(walkBob, -0.055, s);
+      station.bodyPivot.position.y = THREE.MathUtils.lerp(walkBob, -0.025, s);
 
-      // Blend hips & knees from standing/walking stride -> 90 deg seated pose
       station.leftHip.rotation.x = THREE.MathUtils.lerp(walkSwing, -Math.PI / 2, s);
       station.rightHip.rotation.x = THREE.MathUtils.lerp(-walkSwing, -Math.PI / 2, s);
       station.leftKnee.rotation.x = THREE.MathUtils.lerp(0, Math.PI / 2, s);
       station.rightKnee.rotation.x = THREE.MathUtils.lerp(0, Math.PI / 2, s);
 
-      // Role-specific desk animations vs carrying packet vs idle arm sway
       const isStageWorkingAtDesk =
         this.officePhase === 'WORKING' &&
         agent.id === activeStage &&
@@ -503,37 +689,37 @@ export class OfficeSceneManager {
 
       const t = this.elapsedSec * (this.speedMultiplier === 2 ? 1.5 : 1);
 
-      let workLeftArmX = -Math.PI / 2.6 + Math.sin(t * 2.5 + i) * 0.03;
-      let workRightArmX = -Math.PI / 2.6 + Math.cos(t * 2.5 + i) * 0.03;
-      let workLeftArmZ = 0;
-      let workRightArmZ = 0;
+      let workLeftArmX = -1.67 + Math.sin(t * 2.5 + i) * 0.025;
+      let workRightArmX = -1.67 + Math.cos(t * 2.5 + i) * 0.025;
+      let workLeftArmZ = -0.06;
+      let workRightArmZ = 0.06;
       let workHeadYaw = Math.sin(t * 1.1 + i) * 0.04;
       let workHeadPitch = 0.04;
       let workHeadRoll = 0;
 
       if (isStageWorkingAtDesk) {
         if (agent.id === 'parser') {
-          workLeftArmX = -Math.PI / 2.55 + Math.sin(t * 9.0) * 0.12;
-          workRightArmX = -Math.PI / 2.55 + Math.cos(t * 9.0) * 0.12;
+          workLeftArmX = -1.7 + Math.sin(t * 9.0) * 0.06;
+          workRightArmX = -1.7 + Math.cos(t * 9.0) * 0.06;
           workHeadYaw = Math.sin(t * 2.2) * 0.22;
           workHeadPitch = 0.08 + Math.sin(t * 4.4) * 0.04;
         } else if (agent.id === 'quality') {
-          workRightArmX = -Math.PI / 2.1 + Math.sin(t * 2.4) * 0.05;
-          workLeftArmX = -Math.PI / 2.6 + Math.sin(t * 5.2) * 0.1;
+          workRightArmX = -1.85 + Math.sin(t * 2.4) * 0.05;
+          workLeftArmX = -1.68 + Math.sin(t * 5.2) * 0.05;
           workHeadYaw = Math.sin(t * 3.0) * 0.18;
           workHeadRoll = Math.sin(t * 2.0) * 0.08;
         } else if (agent.id === 'stats') {
-          workLeftArmX = -Math.PI / 2.5;
-          workLeftArmZ = -0.1 + Math.sin(t * 3.6) * 0.18;
-          workRightArmX = -Math.PI / 2.4 + Math.cos(t * 4.0) * 0.09;
-          workRightArmZ = 0.08 + Math.sin(t * 3.6) * 0.14;
+          workLeftArmX = -1.68;
+          workLeftArmZ = -0.1 + Math.sin(t * 3.6) * 0.15;
+          workRightArmX = -1.7 + Math.cos(t * 4.0) * 0.06;
+          workRightArmZ = 0.08 + Math.sin(t * 3.6) * 0.12;
           workHeadYaw = Math.sin(t * 2.4) * 0.16;
         } else if (agent.id === 'summary') {
           const stackWave = Math.sin(t * 4.2);
-          workLeftArmX = -Math.PI / 2.45 + stackWave * 0.14;
-          workRightArmX = -Math.PI / 2.45 + stackWave * 0.14;
-          workLeftArmZ = 0.1 * stackWave;
-          workRightArmZ = -0.1 * stackWave;
+          workLeftArmX = -1.72 + stackWave * 0.07;
+          workRightArmX = -1.72 + stackWave * 0.07;
+          workLeftArmZ = 0.08 * stackWave;
+          workRightArmZ = -0.08 * stackWave;
           workHeadPitch = 0.1 + Math.abs(stackWave) * 0.06;
         }
       }
@@ -617,6 +803,19 @@ export class OfficeSceneManager {
       4.5,
       delta
     );
+    const targetLanternEmissive = isEvening ? 1.85 : 0.22;
+    this.diorama.exteriorLanternMaterials.forEach((mat) => {
+      mat.emissiveIntensity = THREE.MathUtils.damp(
+        mat.emissiveIntensity,
+        targetLanternEmissive,
+        4.5,
+        delta
+      );
+    });
+    const targetLanternPool = isEvening ? 0.22 : 0.02;
+    this.diorama.exteriorLanternPools.forEach((poolMat) => {
+      poolMat.opacity = THREE.MathUtils.damp(poolMat.opacity, targetLanternPool, 4.5, delta);
+    });
 
     let highlightedStationId: WorkerId | null = null;
     if (this.officePhase === 'WORKING' && activeStage) {
@@ -625,27 +824,63 @@ export class OfficeSceneManager {
       highlightedStationId = this.selectedWorkerId;
     }
 
+    const leaderActive = this.officePhase === 'DELEGATING' || this.isLeaderFocused;
+
     if (this.officePhase === 'COMBINING') {
       this.diorama.activeDeskLight.position.lerp(this.diorama.centerTableLightPos, 0.25);
+    } else if (leaderActive && this.officePhase !== 'WORKING') {
+      this.diorama.activeDeskLight.position.lerp(this.diorama.leader.lampLightWorldPos, 0.25);
     } else if (highlightedStationId) {
       const targetStation = this.diorama.stations[highlightedStationId];
       this.diorama.activeDeskLight.position.lerp(targetStation.lampLightWorldPos, 0.25);
     }
 
     const targetActiveLightIntensity =
-      this.officePhase === 'COMBINING'
+      this.officePhase === 'COMBINING' || highlightedStationId || leaderActive
         ? isEvening
-          ? 2.4
+          ? 2.35
           : 1.45
-        : highlightedStationId
-          ? isEvening
-            ? 2.35
-            : 1.45
-          : 0;
+        : 0;
     this.diorama.activeDeskLight.intensity = THREE.MathUtils.damp(
       this.diorama.activeDeskLight.intensity,
       targetActiveLightIntensity,
       6,
+      delta
+    );
+
+    // Update Leader office desk lamp & screen glow
+    const leader = this.diorama.leader;
+    const isLeaderHover = this.hoveredEntityId === 'leader';
+    const isDelegating = this.officePhase === 'DELEGATING';
+    leader.screenMaterial.emissiveIntensity = THREE.MathUtils.damp(
+      leader.screenMaterial.emissiveIntensity,
+      isDelegating ? 0.58 : this.isLeaderFocused ? 0.44 : isEvening ? 0.28 : 0.18,
+      6,
+      delta
+    );
+    leader.lampBulbMaterial.emissiveIntensity = THREE.MathUtils.damp(
+      leader.lampBulbMaterial.emissiveIntensity,
+      leaderActive ? 1.25 : isEvening ? 0.65 : 0.25,
+      6,
+      delta
+    );
+    leader.deskGlowPoolMaterial.opacity = THREE.MathUtils.damp(
+      leader.deskGlowPoolMaterial.opacity,
+      leaderActive ? (isEvening ? 0.34 : 0.24) : isEvening ? 0.14 : 0.05,
+      6,
+      delta
+    );
+    leader.tabletGlowMaterial.emissiveIntensity = THREE.MathUtils.damp(
+      leader.tabletGlowMaterial.emissiveIntensity,
+      isDelegating ? 0.85 : 0.18,
+      7,
+      delta
+    );
+    const leaderRingMat = leader.accentRing.material as THREE.MeshBasicMaterial;
+    leaderRingMat.opacity = THREE.MathUtils.damp(
+      leaderRingMat.opacity,
+      isDelegating ? 0.6 : this.isLeaderFocused ? 0.52 : isLeaderHover ? 0.34 : 0.14,
+      7,
       delta
     );
 
@@ -656,7 +891,7 @@ export class OfficeSceneManager {
         id === activeStage &&
         this.stageSubPhase === 'DESK_WORK';
       const isSelected = id === this.selectedWorkerId;
-      const isHovered = id === this.hoveredWorkerId;
+      const isHovered = id === this.hoveredEntityId;
 
       const targetEmissive = isStageActive
         ? 0.56
@@ -737,14 +972,39 @@ export class OfficeSceneManager {
     }
   }
 
+  private stepDelegatingPhase(delta: number): void {
+    // Workers pause and turn to acknowledge the Lead Delegator's signal across the glass partition
+    const leadPos = this.diorama.leader.delegateStandPos;
+    for (const agent of this.agents) {
+      agent.vx = 0;
+      agent.vz = 0;
+      agent.seatedBlend = Math.max(0, agent.seatedBlend - delta * 4.5);
+      const lookYaw = Math.atan2(leadPos.x - agent.x, leadPos.z - agent.z);
+      agent.yaw = lerpAngle(agent.yaw, lookYaw, 1 - Math.exp(-8 * delta));
+    }
+
+    if (this.isPlaying) {
+      this.delegationTimerSec += delta * this.speedMultiplier;
+    }
+
+    const progress = Math.min(1, this.delegationTimerSec / DELEGATION_DURATION_SEC);
+    const pulseWave = Math.sin(progress * Math.PI);
+    this.diorama.leader.delegationPulseMaterial.opacity = pulseWave * 0.52;
+    this.diorama.leader.delegationPulseRing.scale.setScalar(0.8 + progress * 1.45);
+
+    if (this.delegationTimerSec >= DELEGATION_DURATION_SEC) {
+      this.diorama.leader.delegationPulseMaterial.opacity = 0;
+      this.officePhase = 'RUSH_TO_DESK';
+      this.callbacks.onPhaseChange('RUSH_TO_DESK');
+    }
+  }
+
   private stepWorkingPhase(delta: number): WorkerId {
     const activeId = STAGE_ORDER[Math.min(STAGE_ORDER.length - 1, this.activeStageIdx)];
 
-    // 1. Move agents according to their role in the relay
     for (let i = 0; i < this.agents.length; i++) {
       const agent = this.agents[i];
       if (i < this.activeStageIdx) {
-        // Finished workers return to relaxed roaming around the open aisles
         stepSingleAgentIdleRoam(agent, this.agents, i, delta, this.seedCounter);
       } else if (i === this.activeStageIdx) {
         if (this.stageSubPhase === 'DESK_WORK') {
@@ -762,12 +1022,10 @@ export class OfficeSceneManager {
           }
         }
       } else {
-        // Queued workers stay seated cleanly at their U-formation desk
         stepSingleAgentAtDesk(agent, delta);
       }
     }
 
-    // 2. Sync already-delivered packets resting on their Center Table slots
     for (const id of STAGE_ORDER) {
       const st = this.diorama.stations[id];
       if (this.packetDelivered[id]) {
@@ -780,7 +1038,6 @@ export class OfficeSceneManager {
       }
     }
 
-    // 3. Handle current active worker's DESK_WORK -> DELIVERING -> slot placement
     const activeAgent = this.agents[this.activeStageIdx];
     const activeStation = this.diorama.stations[activeId];
 
@@ -795,7 +1052,6 @@ export class OfficeSceneManager {
         activeAgent.arrivedAtDesk = false;
       }
     } else {
-      // DELIVERING: worker carries their packet from desk to Center Table
       activeStation.packetMesh.visible = true;
       const carryX = activeAgent.x + Math.sin(activeAgent.yaw) * 0.34;
       const carryY = 0.78 + Math.abs(Math.sin(activeAgent.walkCycle)) * 0.02;
@@ -842,7 +1098,6 @@ export class OfficeSceneManager {
   }
 
   private stepCombiningPhase(delta: number): void {
-    // Workers stroll gently while the 4 delivered packets merge at the Center Table
     stepWorkerLocomotion(this.agents, 'IDLE_ROAM', delta, this.seedCounter);
 
     if (this.isPlaying) {
@@ -913,9 +1168,13 @@ export class OfficeSceneManager {
 
     let activeStage: WorkerId = this.lastStageId;
 
+    this.stepLeaderActor(delta);
+
     if (this.officePhase === 'IDLE_ROAM') {
       stepWorkerLocomotion(this.agents, 'IDLE_ROAM', delta, this.seedCounter);
       this.clearTablePackets();
+    } else if (this.officePhase === 'DELEGATING') {
+      this.stepDelegatingPhase(delta);
     } else if (this.officePhase === 'COMPLETED_IDLE') {
       stepWorkerLocomotion(this.agents, 'IDLE_ROAM', delta, this.seedCounter);
       this.diorama.combineGlowMaterial.opacity = 0;
@@ -953,7 +1212,9 @@ export class OfficeSceneManager {
     }
 
     this.emitWorkerStatesIfChanged(activeStage);
+    this.emitLeaderAndDeliveredIfChanged();
     this.syncAgentsToMeshes(this.officePhase === 'WORKING' ? activeStage : null);
+    this.syncLeaderMesh(this.officePhase === 'WORKING' ? activeStage : null);
     this.updateAtmosphereAndStationLights(
       this.officePhase === 'WORKING' ? activeStage : null,
       delta

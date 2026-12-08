@@ -1,4 +1,4 @@
-import { WorkerId, WorkerLiveState } from '../utils/csvProfiler';
+import { LeaderLiveState, WorkerId, WorkerLiveState } from '../utils/csvProfiler';
 
 export interface WorkerStatusVisual {
   label: string;
@@ -72,42 +72,122 @@ export function getWorkerStatusVisual(
   }
 }
 
+export function getLeaderStatusVisual(state: LeaderLiveState): WorkerStatusVisual {
+  switch (state) {
+    case 'IDLE_STANDBY':
+      return {
+        label: 'Siap Delegasi',
+        dotColor: '#354B45',
+        ringColor: '#B8C4BF',
+        badgeBg: '#EBF0EE',
+        badgeText: '#354B45'
+      };
+    case 'DELEGATING':
+      return {
+        label: 'Mendelegasikan',
+        dotColor: '#D98A3C',
+        ringColor: '#E39A50',
+        badgeBg: '#FBF1E3',
+        badgeText: '#9E5F1B'
+      };
+    case 'SUPERVISING':
+      return {
+        label: 'Memantau Tim',
+        dotColor: '#4F7CAC',
+        ringColor: '#8CAECA',
+        badgeBg: '#E9F0F8',
+        badgeText: '#395C82'
+      };
+    case 'COMBINING':
+      return {
+        label: 'Mengawasi Combine',
+        dotColor: '#D98A3C',
+        ringColor: '#E39A50',
+        badgeBg: '#FBF1E3',
+        badgeText: '#9E5F1B'
+      };
+    case 'COMPLETED':
+      return {
+        label: 'Selesai',
+        dotColor: '#4E8568',
+        ringColor: '#7EB094',
+        badgeBg: '#EAF3ED',
+        badgeText: '#37634C'
+      };
+  }
+}
+
 interface AvatarPalette {
   bg: string;
   shirt: string;
+  shirtShade: string;
   vest: string;
+  vestLight: string;
+  vestDark: string;
   hair: string;
+  hairLight: string;
   skin: string;
+  skinShade: string;
+  cheek: string;
+  accent: string;
 }
 
 const AVATAR_PALETTES: Record<WorkerId, AvatarPalette> = {
   parser: {
     bg: '#F8ECE0',
     shirt: '#F6EFE6',
+    shirtShade: '#E2D8CB',
     vest: '#C87D4B',
+    vestLight: '#D88E5C',
+    vestDark: '#A86234',
     hair: '#45352C',
-    skin: '#EBBCA0'
+    hairLight: '#59453A',
+    skin: '#EBBCA0',
+    skinShade: '#D9A383',
+    cheek: '#E29E84',
+    accent: '#DFB164'
   },
   quality: {
     bg: '#E8F2EC',
     shirt: '#F1F3EE',
+    shirtShade: '#DCE0D8',
     vest: '#5B8A72',
+    vestLight: '#6F9F87',
+    vestDark: '#47705B',
     hair: '#2C2523',
-    skin: '#E3B192'
+    hairLight: '#403633',
+    skin: '#E3B192',
+    skinShade: '#CF9A79',
+    cheek: '#DC9579',
+    accent: '#D99E4E'
   },
   stats: {
     bg: '#E7EFF7',
     shirt: '#EEF3F8',
+    shirtShade: '#D7E0EA',
     vest: '#4F7CAC',
+    vestLight: '#6492C2',
+    vestDark: '#3B638E',
     hair: '#624432',
-    skin: '#F0C7AB'
+    hairLight: '#7A5741',
+    skin: '#F0C7AB',
+    skinShade: '#DCAC8D',
+    cheek: '#E5A68E',
+    accent: '#8CB6E0'
   },
   summary: {
     bg: '#F4EBF3',
     shirt: '#F6EFF6',
+    shirtShade: '#E2D6E3',
     vest: '#9C6B98',
+    vestLight: '#B080AC',
+    vestDark: '#7D5179',
     hair: '#3B2C2A',
-    skin: '#E8B798'
+    hairLight: '#503D3A',
+    skin: '#E8B798',
+    skinShade: '#D49E7C',
+    cheek: '#DF9B81',
+    accent: '#EAD4E8'
   }
 };
 
@@ -138,106 +218,83 @@ export function WorkerAvatar({
         style={{ backgroundColor: palette.bg }}
       >
         <svg
-          viewBox="0 0 64 64"
+          viewBox="0 0 16 16"
+          shapeRendering="crispEdges"
           className="w-full h-full"
           role="img"
           aria-hidden="true"
         >
-          {/* Shoulders & Shirt */}
-          <path
-            d="M12 64 C12 49, 20 43, 32 43 C44 43, 52 49, 52 64 Z"
-            fill={palette.shirt}
-          />
-          {/* Role-colored Vest */}
-          <path
-            d="M19 45 L26 44 L29 64 L14 64 C14 54, 16 48, 19 45 Z"
-            fill={palette.vest}
-          />
-          <path
-            d="M45 45 L38 44 L35 64 L50 64 C50 54, 48 48, 45 45 Z"
-            fill={palette.vest}
-          />
-          {/* Neck */}
-          <rect x="27" y="38" width="10" height="8" rx="4" fill={palette.skin} />
-          {/* Hair back/sides */}
-          <circle cx="32" cy="27" r="15.5" fill={palette.hair} />
-          {/* Face */}
-          <circle cx="32" cy="29" r="13" fill={palette.skin} />
-          {/* Hair bangs */}
-          <path
-            d="M19 25 C21 15, 43 15, 45 25 C40 21, 24 21, 19 25 Z"
-            fill={palette.hair}
-          />
-          {/* Cozy Eyes */}
-          <circle cx="27" cy="29.5" r="1.7" fill="#2E2620" />
-          <circle cx="37" cy="29.5" r="1.7" fill="#2E2620" />
-          {/* Warm Smile */}
-          <path
-            d="M28.5 35 Q32 37.5 35.5 35"
-            fill="none"
-            stroke="#8C5B4A"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-          />
+          {/* Blocky Torso & Role Vest */}
+          <rect x="2" y="12" width="12" height="4" fill={palette.vest} />
+          <rect x="2" y="12" width="1" height="4" fill={palette.vestLight} />
+          <rect x="13" y="12" width="1" height="4" fill={palette.vestDark} />
+          {/* Shirt V-neck & Sleeves */}
+          <rect x="6" y="12" width="4" height="2" fill={palette.shirt} />
+          <rect x="7" y="14" width="2" height="2" fill={palette.shirtShade} />
+          <rect x="5" y="12" width="1" height="3" fill={palette.vestDark} />
+          <rect x="10" y="12" width="1" height="3" fill={palette.vestDark} />
+          <rect x="10" y="13" width="2" height="2" fill={palette.vestDark} />
+          <rect x="10" y="13" width="1" height="1" fill={palette.accent} />
 
-          {/* Role-Specific Accessory matching 3D character */}
+          {/* Neck */}
+          <rect x="6" y="11" width="4" height="1" fill={palette.skinShade} />
+
+          {/* 8x8 Pixel Block Head */}
+          <rect x="4" y="3" width="8" height="8" fill={palette.skin} />
+          <rect x="4" y="10" width="8" height="1" fill={palette.skinShade} />
+          {/* Hair Bangs & Side Locks */}
+          <rect x="4" y="3" width="8" height="2" fill={palette.hair} />
+          <rect x="5" y="3" width="1" height="1" fill={palette.hairLight} />
+          <rect x="9" y="3" width="1" height="1" fill={palette.hairLight} />
+          <rect x="4" y="5" width="1" height="1" fill={palette.hair} />
+          <rect x="11" y="5" width="1" height="1" fill={palette.hair} />
+          {/* Crisp Minecraft-style 2-Pixel Eyes */}
+          <rect x="5" y="7" width="1" height="1" fill="#FAF6F0" />
+          <rect x="6" y="7" width="1" height="1" fill="#26201D" />
+          <rect x="9" y="7" width="1" height="1" fill="#26201D" />
+          <rect x="10" y="7" width="1" height="1" fill="#FAF6F0" />
+          {/* Cheeks & Pixel Smile */}
+          <rect x="5" y="8" width="1" height="1" fill={palette.cheek} />
+          <rect x="10" y="8" width="1" height="1" fill={palette.cheek} />
+          <rect x="7" y="9" width="2" height="1" fill="#9E6655" />
+
+          {/* Role-Specific Pixel Accessories matching 3D Voxel Models */}
           {workerId === 'parser' && (
             <g>
-              <path d="M17 22 C18 11, 46 11, 47 22 Z" fill={palette.vest} />
-              <ellipse cx="35" cy="22" rx="16" ry="3.2" fill="#B56B3B" />
+              <rect x="3" y="2" width="10" height="2" fill={palette.vest} />
+              <rect x="4" y="1" width="8" height="1" fill={palette.vestLight} />
+              <rect x="4" y="3" width="10" height="1" fill={palette.vestDark} />
             </g>
           )}
 
           {workerId === 'quality' && (
             <g>
-              <rect x="18" y="19" width="28" height="3.5" rx="1.5" fill="#3A3532" />
-              <circle
-                cx="37"
-                cy="29.5"
-                r="4.8"
-                fill="none"
-                stroke="#D99E4E"
-                strokeWidth="2.1"
-              />
-              <circle cx="37" cy="29.5" r="3.6" fill="#FFFFFF" fillOpacity="0.22" />
+              <rect x="3" y="4" width="10" height="1" fill="#3B4A42" />
+              <rect x="8" y="6" width="4" height="3" fill="#D99E4E" />
+              <rect x="9" y="7" width="2" height="1" fill="#FAF6F0" fillOpacity="0.6" />
+              <rect x="9" y="7" width="1" height="1" fill="#26201D" />
             </g>
           )}
 
           {workerId === 'stats' && (
             <g>
-              <circle
-                cx="26.8"
-                cy="29.5"
-                r="4.5"
-                fill="#FFFFFF"
-                fillOpacity="0.25"
-                stroke="#34495E"
-                strokeWidth="2"
-              />
-              <circle
-                cx="37.2"
-                cy="29.5"
-                r="4.5"
-                fill="#FFFFFF"
-                fillOpacity="0.25"
-                stroke="#34495E"
-                strokeWidth="2"
-              />
-              <line
-                x1="31.3"
-                y1="29.5"
-                x2="32.7"
-                y2="29.5"
-                stroke="#34495E"
-                strokeWidth="2"
-              />
+              {/* Left & Right Square Pixel Glasses */}
+              <rect x="4" y="6" width="4" height="3" fill="#34495E" />
+              <rect x="8" y="6" width="4" height="3" fill="#34495E" />
+              <rect x="5" y="7" width="2" height="1" fill="#FAF6F0" fillOpacity="0.45" />
+              <rect x="9" y="7" width="2" height="1" fill="#FAF6F0" fillOpacity="0.45" />
+              <rect x="6" y="7" width="1" height="1" fill="#26201D" />
+              <rect x="9" y="7" width="1" height="1" fill="#26201D" />
+              <rect x="7" y="7" width="2" height="1" fill="#34495E" />
             </g>
           )}
 
           {workerId === 'summary' && (
-            <g transform="rotate(-11 32 18)">
-              <ellipse cx="31" cy="17" rx="16" ry="6.2" fill={palette.vest} />
-              <rect x="30" y="9.5" width="2.4" height="3.5" rx="1" fill="#7D5279" />
+            <g>
+              <rect x="3" y="2" width="9" height="2" fill={palette.vest} />
+              <rect x="4" y="1" width="7" height="1" fill={palette.vestLight} />
+              <rect x="3" y="3" width="9" height="1" fill={palette.vestDark} />
+              <rect x="7" y="0" width="1" height="1" fill={palette.vestDark} />
             </g>
           )}
         </svg>
@@ -252,3 +309,73 @@ export function WorkerAvatar({
     </div>
   );
 }
+
+interface LeaderAvatarProps {
+  leaderState: LeaderLiveState;
+  size?: 'md' | 'lg';
+}
+
+export function LeaderAvatar({ leaderState, size = 'md' }: LeaderAvatarProps) {
+  const status = getLeaderStatusVisual(leaderState);
+  const dimClass = size === 'lg' ? 'w-12 h-12' : 'w-10 h-10';
+
+  return (
+    <div
+      className={`relative ${dimClass} rounded-xl shrink-0 p-[2px] transition-colors`}
+      style={{ backgroundColor: status.ringColor }}
+    >
+      <div
+        className="w-full h-full rounded-[10px] overflow-hidden flex items-center justify-center"
+        style={{ backgroundColor: '#E7EFEA' }}
+      >
+        <svg
+          viewBox="0 0 16 16"
+          shapeRendering="crispEdges"
+          className="w-full h-full"
+          role="img"
+          aria-hidden="true"
+        >
+          {/* Deep Sage Blazer & Ivory Shirt */}
+          <rect x="2" y="12" width="12" height="4" fill="#354B45" />
+          <rect x="2" y="12" width="1" height="4" fill="#47615A" />
+          <rect x="13" y="12" width="1" height="4" fill="#253732" />
+          <rect x="6" y="12" width="4" height="3" fill="#FBF6EE" />
+          {/* Warm Gold Pixel Tie & Brass Lapel Pin */}
+          <rect x="7" y="12" width="2" height="4" fill="#C88B3D" />
+          <rect x="7" y="14" width="1" height="1" fill="#B5792E" />
+          <rect x="4" y="13" width="1" height="1" fill="#DFB164" />
+          {/* Neck */}
+          <rect x="6" y="11" width="4" height="1" fill="#D7A585" />
+          {/* 8x8 Pixel Block Head */}
+          <rect x="4" y="3" width="8" height="8" fill="#EBC0A3" />
+          <rect x="4" y="10" width="8" height="1" fill="#D7A585" />
+          <rect x="4" y="3" width="8" height="2" fill="#2D2420" />
+          <rect x="5" y="3" width="2" height="1" fill="#423630" />
+          <rect x="4" y="5" width="1" height="1" fill="#2D2420" />
+          <rect x="11" y="5" width="1" height="1" fill="#2D2420" />
+          {/* Cheeks & Confident Pixel Smile */}
+          <rect x="5" y="8" width="1" height="1" fill="#E19E84" />
+          <rect x="10" y="8" width="1" height="1" fill="#E19E84" />
+          <rect x="7" y="9" width="2" height="1" fill="#9B6352" />
+          {/* Rectangular Brass Executive Glasses */}
+          <rect x="4" y="6" width="4" height="2" fill="#C59A5B" />
+          <rect x="8" y="6" width="4" height="2" fill="#C59A5B" />
+          <rect x="5" y="7" width="1" height="1" fill="#FAF6F0" />
+          <rect x="6" y="7" width="1" height="1" fill="#26201D" />
+          <rect x="9" y="7" width="1" height="1" fill="#26201D" />
+          <rect x="10" y="7" width="1" height="1" fill="#FAF6F0" />
+          <rect x="7" y="6" width="2" height="1" fill="#C59A5B" />
+          {/* Wireless Comm Earpiece + Mic Boom */}
+          <rect x="12" y="7" width="1" height="2" fill="#C59A5B" />
+          <rect x="11" y="9" width="1" height="1" fill="#DFB164" />
+        </svg>
+      </div>
+      <span
+        className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#fcfaf6]"
+        style={{ backgroundColor: status.dotColor }}
+        aria-hidden="true"
+      />
+    </div>
+  );
+}
+

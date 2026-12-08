@@ -13,9 +13,11 @@ import {
 } from 'lucide-react';
 import { SampleDataset } from '../data/datasets';
 import { LightingMode, SimulationSpeed } from '../scene/OfficeSceneManager';
-import { OfficePhase, WORKER_ROLES, WorkerId } from '../utils/csvProfiler';
+import { OfficePhase, OfficeViewMode, WORKER_ROLES, WorkerId } from '../utils/csvProfiler';
 
 interface ControlDockProps {
+  activeView: OfficeViewMode;
+  onSwitchView: (view: OfficeViewMode) => void;
   officePhase: OfficePhase;
   hasActiveCsv: boolean;
   isPlaying: boolean;
@@ -39,6 +41,8 @@ interface ControlDockProps {
 }
 
 export function ControlDock({
+  activeView,
+  onSwitchView,
   officePhase,
   hasActiveCsv,
   isPlaying,
@@ -152,29 +156,44 @@ export function ControlDock({
 
         <div className="hidden lg:block h-5 w-px bg-[#e4dbcf]" aria-hidden="true" />
 
-        {/* Play / Pause during active relay or combine + Speed 1x / 2x */}
+        {/* Play / Pause during delegation, active relay, or combine + Speed 1x / 2x */}
         <button
           type="button"
           onClick={onTogglePlay}
-          disabled={officePhase !== 'WORKING' && officePhase !== 'COMBINING'}
+          disabled={
+            officePhase !== 'DELEGATING' &&
+            officePhase !== 'WORKING' &&
+            officePhase !== 'COMBINING'
+          }
           aria-label={
-            isPlaying && (officePhase === 'WORKING' || officePhase === 'COMBINING')
+            isPlaying &&
+            (officePhase === 'DELEGATING' ||
+              officePhase === 'WORKING' ||
+              officePhase === 'COMBINING')
               ? 'Jeda simulasi estafet'
               : 'Lanjutkan simulasi estafet'
           }
           className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-            officePhase === 'WORKING' || officePhase === 'COMBINING'
+            officePhase === 'DELEGATING' ||
+            officePhase === 'WORKING' ||
+            officePhase === 'COMBINING'
               ? 'bg-[#f1eae0] text-[#2c2621] hover:bg-[#e5dcd0] cursor-pointer'
               : 'bg-[#f4efe8] text-[#a4988c] cursor-not-allowed'
           }`}
         >
-          {isPlaying && (officePhase === 'WORKING' || officePhase === 'COMBINING') ? (
+          {isPlaying &&
+          (officePhase === 'DELEGATING' ||
+            officePhase === 'WORKING' ||
+            officePhase === 'COMBINING') ? (
             <Pause className="w-3.5 h-3.5" />
           ) : (
             <Play className="w-3.5 h-3.5" />
           )}
           <span>
-            {isPlaying && (officePhase === 'WORKING' || officePhase === 'COMBINING')
+            {isPlaying &&
+            (officePhase === 'DELEGATING' ||
+              officePhase === 'WORKING' ||
+              officePhase === 'COMBINING')
               ? 'Pause'
               : 'Play'}
           </span>
@@ -296,6 +315,20 @@ export function ControlDock({
         >
           <Table2 className="w-3.5 h-3.5" />
           <span>Hasil Output</span>
+        </button>
+
+        {/* Switch Main Office / Ruangan Pemimpin */}
+        <button
+          type="button"
+          onClick={() => onSwitchView(activeView === 'leader' ? 'main' : 'leader')}
+          aria-pressed={activeView === 'leader'}
+          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            activeView === 'leader'
+              ? 'bg-[#354B45] text-[#fcfaf6] hover:bg-[#2a3c37]'
+              : 'bg-[#eaf0ed] text-[#2f453f] hover:bg-[#dde7e2]'
+          }`}
+        >
+          <span>{activeView === 'leader' ? 'Kantor Utama' : 'Ruangan Pemimpin'}</span>
         </button>
 
         {/* Reset Camera */}

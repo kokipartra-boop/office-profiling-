@@ -1,4 +1,6 @@
-import { WorkerId } from '../utils/csvProfiler';
+import { PptWorkerId, WorkerId } from '../utils/csvProfiler';
+
+export type AnyWorkerId = WorkerId | PptWorkerId;
 
 export interface Vec2 {
   x: number;
@@ -13,8 +15,21 @@ export interface RectObstacle {
   maxZ: number;
 }
 
-export interface WorkerLocomotionAgent {
-  id: WorkerId;
+export interface RoomBounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export interface LocomotionSpaceConfig {
+  roomBounds: RoomBounds;
+  obstacles: RectObstacle[];
+  waypoints: Vec2[];
+}
+
+export interface WorkerLocomotionAgent<TId extends string = AnyWorkerId> {
+  id: TId;
   x: number;
   z: number;
   yaw: number;
@@ -37,7 +52,7 @@ export interface WorkerLocomotionAgent {
   dropOffYaw: number;
 }
 
-export const ROOM_BOUNDS = {
+export const ROOM_BOUNDS: RoomBounds = {
   minX: -4.65,
   maxX: 4.65,
   minZ: -2.95,
@@ -79,16 +94,59 @@ const ROAM_WAYPOINTS: Vec2[] = [
   { x: 0.0, z: 2.35 }
 ];
 
-export function isPointBlocked(x: number, z: number, ignoreDeskId?: string): boolean {
+export const FLOOR1_SPACE: LocomotionSpaceConfig = {
+  roomBounds: ROOM_BOUNDS,
+  obstacles: OFFICE_OBSTACLES,
+  waypoints: ROAM_WAYPOINTS
+};
+
+export const FLOOR2_ROOM_BOUNDS: RoomBounds = {
+  minX: -4.65,
+  maxX: 4.65,
+  minZ: -3.15,
+  maxZ: 2.55
+};
+
+export const FLOOR2_OBSTACLES: RectObstacle[] = [
+  { id: 'desk_architect', minX: -4.25, maxX: -2.75, minZ: -1.25, maxZ: 0.55 },
+  { id: 'desk_designer', minX: -0.95, maxX: 0.95, minZ: -2.75, maxZ: -1.28 },
+  { id: 'desk_crafter', minX: 2.75, maxX: 4.25, minZ: -1.25, maxZ: 0.55 },
+  { id: 'table_studio', minX: -1.28, maxX: 1.28, minZ: -0.45, maxZ: 1.15 }
+];
+
+const FLOOR2_ROAM_WAYPOINTS: Vec2[] = [
+  { x: -2.0, z: 1.85 },
+  { x: 0.0, z: 1.95 },
+  { x: 2.0, z: 1.85 },
+  { x: -2.0, z: 0.45 },
+  { x: 2.0, z: 0.45 },
+  { x: -1.85, z: -0.95 },
+  { x: 1.85, z: -0.95 },
+  { x: 0.0, z: -0.95 }
+];
+
+export const FLOOR2_SPACE: LocomotionSpaceConfig = {
+  roomBounds: FLOOR2_ROOM_BOUNDS,
+  obstacles: FLOOR2_OBSTACLES,
+  waypoints: FLOOR2_ROAM_WAYPOINTS
+};
+
+export function isPointBlocked(
+  x: number,
+  z: number,
+  ignoreDeskId?: string,
+  space: LocomotionSpaceConfig = FLOOR1_SPACE
+): boolean {
+  const { roomBounds, obstacles } = space;
   if (
-    x < ROOM_BOUNDS.minX ||
-    x > ROOM_BOUNDS.maxX ||
-    z < ROOM_BOUNDS.minZ ||
-    z > ROOM_BOUNDS.maxZ
+    x < roomBounds.minX ||
+    x > roomBounds.maxX ||
+    z < roomBounds.minZ ||
+    z > roomBounds.maxZ
   ) {
     return true;
   }
-  for (const obs of OFFICE_OBSTACLES) {
+  for (const obs of obstacles) {
     if (ignoreDeskId && obs.id === ignoreDeskId) continue;
     if (x >= obs.minX && x <= obs.maxX && z >= obs.minZ && z <= obs.maxZ) {
       return true;
@@ -100,12 +158,14 @@ export function isPointBlocked(x: number, z: number, ignoreDeskId?: string): boo
 export function resolveObstacleCollision(
   x: number,
   z: number,
-  ignoreDeskId?: string
+  ignoreDeskId?: string,
+  space: LocomotionSpaceConfig = FLOOR1_SPACE
 ): Vec2 {
-  let rx = Math.max(ROOM_BOUNDS.minX, Math.min(ROOM_BOUNDS.maxX, x));
-  let rz = Math.max(ROOM_BOUNDS.minZ, Math.min(ROOM_BOUNDS.maxZ, z));
+  const { roomBounds, obstacles } = space;
+  let rx = Math.max(roomBounds.minX, Math.min(roomBounds.maxX, x));
+  let rz = Math.max(roomBounds.minZ, Math.min(roomBounds.maxZ, z));
 
-  for (const obs of OFFICE_OBSTACLES) {
+  for (const obs of obstacles) {
     if (ignoreDeskId && obs.id === ignoreDeskId) continue;
     if (rx >= obs.minX && rx <= obs.maxX && rz >= obs.minZ && rz <= obs.maxZ) {
       const dLeft = Math.abs(rx - obs.minX);
@@ -122,8 +182,8 @@ export function resolveObstacleCollision(
     }
   }
 
-  rx = Math.max(ROOM_BOUNDS.minX, Math.min(ROOM_BOUNDS.maxX, rx));
-  rz = Math.max(ROOM_BOUNDS.minZ, Math.min(ROOM_BOUNDS.maxZ, rz));
+  rx = Math.max(roomBounds.minX, Math.min(roomBounds.maxX, rx));
+  rz = Math.max(roomBounds.minZ, Math.min(roomBounds.maxZ, rz));
   return { x: rx, z: rz };
 }
 
@@ -139,23 +199,25 @@ export function lerpAngle(current: number, target: number, alpha: number): numbe
   return normalizeAngle(current + diff * alpha);
 }
 
-function pickNextWaypoint(seedIndex: number): Vec2 {
-  return ROAM_WAYPOINTS[((seedIndex % ROAM_WAYPOINTS.length) + ROAM_WAYPOINTS.length) % ROAM_WAYPOINTS.length];
+function pickNextWaypoint(seedIndex: number, waypoints: Vec2[]): Vec2 {
+  return waypoints[((seedIndex % waypoints.length) + waypoints.length) % waypoints.length];
+}
+
+export interface AgentDeskSpec<TId extends string = AnyWorkerId> {
+  id: TId;
+  seatX: number;
+  seatZ: number;
+  seatEntryX: number;
+  seatEntryZ: number;
+  deskFacingYaw: number;
+  dropOffX: number;
+  dropOffZ: number;
+  dropOffYaw: number;
 }
 
 export function createInitialAgents(
-  deskConfigs: Array<{
-    id: WorkerId;
-    seatX: number;
-    seatZ: number;
-    seatEntryX: number;
-    seatEntryZ: number;
-    deskFacingYaw: number;
-    dropOffX: number;
-    dropOffZ: number;
-    dropOffYaw: number;
-  }>
-): WorkerLocomotionAgent[] {
+  deskConfigs: Array<AgentDeskSpec<WorkerId>>
+): Array<WorkerLocomotionAgent<WorkerId>> {
   const initialPositions: Vec2[] = [
     { x: -2.25, z: 2.2 },
     { x: -1.1, z: -0.45 },
@@ -165,7 +227,7 @@ export function createInitialAgents(
 
   return deskConfigs.map((cfg, i) => {
     const start = initialPositions[i % initialPositions.length];
-    const target = pickNextWaypoint(i * 3 + 2);
+    const target = pickNextWaypoint(i * 3 + 2, FLOOR1_SPACE.waypoints);
     return {
       id: cfg.id,
       x: start.x,
@@ -192,12 +254,51 @@ export function createInitialAgents(
   });
 }
 
-export function stepSingleAgentIdleRoam(
-  agent: WorkerLocomotionAgent,
-  allAgents: WorkerLocomotionAgent[],
+export function createInitialFloor2Agents(
+  deskConfigs: Array<AgentDeskSpec<PptWorkerId>>
+): Array<WorkerLocomotionAgent<PptWorkerId>> {
+  const initialPositions: Vec2[] = [
+    { x: -2.0, z: 1.85 },
+    { x: 0.0, z: -0.95 },
+    { x: 2.0, z: 1.85 }
+  ];
+
+  return deskConfigs.map((cfg, i) => {
+    const start = initialPositions[i % initialPositions.length];
+    const target = pickNextWaypoint(i * 2 + 1, FLOOR2_SPACE.waypoints);
+    return {
+      id: cfg.id,
+      x: start.x,
+      z: start.z,
+      yaw: Math.atan2(target.x - start.x, target.z - start.z),
+      vx: 0,
+      vz: 0,
+      walkCycle: i * 1.7,
+      seatedBlend: 0,
+      roamTargetX: target.x,
+      roamTargetZ: target.z,
+      pauseTimer: i === 1 ? 0.5 : 0,
+      idleLookYawOffset: 0,
+      arrivedAtDesk: false,
+      seatEntryX: cfg.seatEntryX,
+      seatEntryZ: cfg.seatEntryZ,
+      seatX: cfg.seatX,
+      seatZ: cfg.seatZ,
+      deskFacingYaw: cfg.deskFacingYaw,
+      dropOffX: cfg.dropOffX,
+      dropOffZ: cfg.dropOffZ,
+      dropOffYaw: cfg.dropOffYaw
+    };
+  });
+}
+
+export function stepSingleAgentIdleRoam<TId extends string>(
+  agent: WorkerLocomotionAgent<TId>,
+  allAgents: Array<WorkerLocomotionAgent<TId>>,
   agentIdx: number,
   dt: number,
-  seedCounter: { value: number }
+  seedCounter: { value: number },
+  space: LocomotionSpaceConfig = FLOOR1_SPACE
 ): void {
   const clampedDt = Math.min(0.08, Math.max(0.001, dt));
   agent.arrivedAtDesk = false;
@@ -224,7 +325,7 @@ export function stepSingleAgentIdleRoam(
 
   if (dist < 0.28) {
     seedCounter.value += 1;
-    const nextWp = pickNextWaypoint(seedCounter.value + agentIdx * 5);
+    const nextWp = pickNextWaypoint(seedCounter.value + agentIdx * 5, space.waypoints);
     agent.roamTargetX = nextWp.x;
     agent.roamTargetZ = nextWp.z;
     agent.pauseTimer = 1.0 + ((seedCounter.value % 4) * 0.45);
@@ -252,7 +353,7 @@ export function stepSingleAgentIdleRoam(
 
   const probeX = agent.x + dirX * 0.5;
   const probeZ = agent.z + dirZ * 0.5;
-  if (isPointBlocked(probeX, probeZ)) {
+  if (isPointBlocked(probeX, probeZ, undefined, space)) {
     const cosA = Math.cos(1.1);
     const sinA = Math.sin(1.1);
     const rotX = dirX * cosA - dirZ * sinA;
@@ -260,9 +361,9 @@ export function stepSingleAgentIdleRoam(
     dirX = rotX;
     dirZ = rotZ;
 
-    if (isPointBlocked(agent.x + dirX * 0.42, agent.z + dirZ * 0.42)) {
+    if (isPointBlocked(agent.x + dirX * 0.42, agent.z + dirZ * 0.42, undefined, space)) {
       seedCounter.value += 1;
-      const wp = pickNextWaypoint(seedCounter.value + agentIdx * 3);
+      const wp = pickNextWaypoint(seedCounter.value + agentIdx * 3, space.waypoints);
       agent.roamTargetX = wp.x;
       agent.roamTargetZ = wp.z;
     }
@@ -278,7 +379,8 @@ export function stepSingleAgentIdleRoam(
   const resolved = resolveObstacleCollision(
     agent.x + agent.vx * clampedDt,
     agent.z + agent.vz * clampedDt,
-    leavingOwnDesk ? ownDeskId : undefined
+    leavingOwnDesk ? ownDeskId : undefined,
+    space
   );
   agent.x = resolved.x;
   agent.z = resolved.z;
@@ -288,7 +390,10 @@ export function stepSingleAgentIdleRoam(
   agent.yaw = lerpAngle(agent.yaw, targetYaw, 1 - Math.exp(-7 * clampedDt));
 }
 
-export function stepSingleAgentAtDesk(agent: WorkerLocomotionAgent, dt: number): void {
+export function stepSingleAgentAtDesk<TId extends string>(
+  agent: WorkerLocomotionAgent<TId>,
+  dt: number
+): void {
   const clampedDt = Math.min(0.08, Math.max(0.001, dt));
   agent.x = agent.seatX;
   agent.z = agent.seatZ;
@@ -300,11 +405,12 @@ export function stepSingleAgentAtDesk(agent: WorkerLocomotionAgent, dt: number):
   agent.arrivedAtDesk = true;
 }
 
-export function stepAgentDeliverToTable(
-  agent: WorkerLocomotionAgent,
-  allAgents: WorkerLocomotionAgent[],
+export function stepAgentDeliverToTable<TId extends string>(
+  agent: WorkerLocomotionAgent<TId>,
+  allAgents: Array<WorkerLocomotionAgent<TId>>,
   agentIdx: number,
-  dt: number
+  dt: number,
+  space: LocomotionSpaceConfig = FLOOR1_SPACE
 ): boolean {
   const clampedDt = Math.min(0.08, Math.max(0.001, dt));
   agent.seatedBlend = Math.max(0, agent.seatedBlend - clampedDt * 5.5);
@@ -357,7 +463,7 @@ export function stepAgentDeliverToTable(
 
   const ownDeskId = `desk_${agent.id}`;
   const ignoreId = leavingOwnDesk ? ownDeskId : undefined;
-  if (!nearDropOff && isPointBlocked(agent.x + dirX * 0.4, agent.z + dirZ * 0.4, ignoreId)) {
+  if (!nearDropOff && isPointBlocked(agent.x + dirX * 0.4, agent.z + dirZ * 0.4, ignoreId, space)) {
     const cosA = Math.cos(0.95);
     const sinA = Math.sin(0.95);
     const rotX = dirX * cosA - dirZ * sinA;
@@ -373,7 +479,8 @@ export function stepAgentDeliverToTable(
   const resolved = resolveObstacleCollision(
     agent.x + agent.vx * clampedDt,
     agent.z + agent.vz * clampedDt,
-    ignoreId
+    ignoreId,
+    space
   );
   agent.x = resolved.x;
   agent.z = resolved.z;
@@ -384,11 +491,12 @@ export function stepAgentDeliverToTable(
   return false;
 }
 
-export function stepWorkerLocomotion(
-  agents: WorkerLocomotionAgent[],
+export function stepWorkerLocomotion<TId extends string>(
+  agents: Array<WorkerLocomotionAgent<TId>>,
   mode: 'IDLE_ROAM' | 'RUSH_TO_DESK' | 'AT_DESK',
   dt: number,
-  seedCounter: { value: number }
+  seedCounter: { value: number },
+  space: LocomotionSpaceConfig = FLOOR1_SPACE
 ): { allArrivedAtDesk: boolean } {
   const clampedDt = Math.min(0.08, Math.max(0.001, dt));
   let allArrivedAtDesk = true;
@@ -402,7 +510,7 @@ export function stepWorkerLocomotion(
     }
 
     if (mode === 'IDLE_ROAM') {
-      stepSingleAgentIdleRoam(agent, agents, i, clampedDt, seedCounter);
+      stepSingleAgentIdleRoam(agent, agents, i, clampedDt, seedCounter, space);
       allArrivedAtDesk = false;
       continue;
     }
@@ -452,7 +560,7 @@ export function stepWorkerLocomotion(
 
     const ownDeskId = `desk_${agent.id}`;
     const ignoreId = approachingOwnSeat ? ownDeskId : undefined;
-    if (isPointBlocked(agent.x + dirX * 0.45, agent.z + dirZ * 0.45, ignoreId)) {
+    if (isPointBlocked(agent.x + dirX * 0.45, agent.z + dirZ * 0.45, ignoreId, space)) {
       const cosA = Math.cos(1.0);
       const sinA = Math.sin(1.0);
       const rotX = dirX * cosA - dirZ * sinA;
@@ -469,7 +577,7 @@ export function stepWorkerLocomotion(
     const nextZ = agent.z + agent.vz * clampedDt;
     const resolved = approachingOwnSeat
       ? { x: nextX, z: nextZ }
-      : resolveObstacleCollision(nextX, nextZ, ignoreId);
+      : resolveObstacleCollision(nextX, nextZ, ignoreId, space);
 
     agent.x = resolved.x;
     agent.z = resolved.z;

@@ -1,6 +1,19 @@
 import * as THREE from 'three';
 
-export type CharacterTextureId = 'parser' | 'quality' | 'stats' | 'summary' | 'leader';
+export type CharacterTextureId =
+  | 'parser'
+  | 'quality'
+  | 'stats'
+  | 'summary'
+  | 'leader'
+  | 'architect'
+  | 'designer'
+  | 'crafter';
+
+export type ScreenTextureId =
+  | CharacterTextureId
+  | 'storyboard'
+  | 'slidePreview';
 
 export interface CharacterPixelTextures {
   headFaces: THREE.CanvasTexture[]; // [+x, -x, +y, -y, +z, -z]
@@ -19,7 +32,7 @@ export interface OfficeTextureSet {
   plasterWall: THREE.CanvasTexture;
   corkboard: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
-  screenTextures: Record<CharacterTextureId, THREE.CanvasTexture>;
+  screenTextures: Record<ScreenTextureId, THREE.CanvasTexture>;
   characterSkins: Record<CharacterTextureId, CharacterPixelTextures>;
   courtyardGrass: THREE.CanvasTexture;
   courtyardStone: THREE.CanvasTexture;
@@ -234,7 +247,7 @@ function createContactShadowTexture(): THREE.CanvasTexture {
 }
 
 function createMonitorScreenTexture(
-  variant: 'parser' | 'quality' | 'stats' | 'summary' | 'leader',
+  variant: ScreenTextureId,
   maxAnisotropy: number
 ): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(256, 160);
@@ -243,19 +256,29 @@ function createMonitorScreenTexture(
   ctx.fillStyle = '#fdfaf4';
   ctx.fillRect(0, 0, 256, 160);
 
-  const headerColors = {
+  const headerColors: Record<ScreenTextureId, string> = {
     parser: '#c87d4b',
     quality: '#5b8a72',
     stats: '#4f7cac',
     summary: '#9c6b98',
-    leader: '#354b45'
+    leader: '#354b45',
+    architect: '#d96b43',
+    designer: '#3d8b80',
+    crafter: '#6a67b8',
+    storyboard: '#c87d4b',
+    slidePreview: '#263934'
   };
-  const titles = {
+  const titles: Record<ScreenTextureId, string> = {
     parser: '01 PARSER · CSV',
     quality: '02 QUALITY AUDIT',
     stats: '03 STATS & IQR',
     summary: '04 PROFILE CARD',
-    leader: '00 LEAD COMMAND'
+    leader: '00 LEAD COMMAND',
+    architect: '05 STORYLINE ARC',
+    designer: '06 SLIDE DESIGN',
+    crafter: '07 CHART STUDIO',
+    storyboard: 'STUDIO STORYBOARD',
+    slidePreview: 'LIVE SLIDE PREVIEW'
   };
 
   ctx.fillStyle = headerColors[variant];
@@ -331,6 +354,75 @@ function createMonitorScreenTexture(
     ctx.fillStyle = '#354b45';
     ctx.font = 'bold 12px sans-serif';
     ctx.fillText('DELEGATE -> CENTER COMBINE', 30, 122);
+  } else if (variant === 'architect') {
+    // 3-act narrative outline cards
+    ['01 INTRO HOOK', '02 CORE DATA', '03 ACTION PLAN'].forEach((label, idx) => {
+      const y = 42 + idx * 36;
+      ctx.fillStyle = '#f8ece6';
+      ctx.fillRect(14, y, 228, 28);
+      ctx.fillStyle = '#d96b43';
+      ctx.fillRect(14, y, 6, 28);
+      ctx.fillStyle = '#3a322b';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText(label, 28, y + 18);
+    });
+  } else if (variant === 'designer') {
+    // Palette swatches + layout wireframe
+    const swatches = ['#263934', '#3d8b80', '#d96b43', '#f3ede2'];
+    swatches.forEach((sw, i) => {
+      ctx.fillStyle = sw;
+      ctx.fillRect(16 + i * 28, 42, 22, 22);
+    });
+    ctx.fillStyle = '#e7f0ee';
+    ctx.fillRect(16, 76, 108, 64);
+    ctx.fillRect(132, 76, 108, 64);
+    ctx.fillStyle = '#3d8b80';
+    ctx.fillRect(26, 88, 68, 6);
+    ctx.fillRect(142, 88, 52, 6);
+  } else if (variant === 'crafter') {
+    const bars = [44, 78, 62, 92, 54];
+    bars.forEach((h, idx) => {
+      ctx.fillStyle = idx % 2 === 0 ? '#6a67b8' : '#3d8b80';
+      ctx.fillRect(24 + idx * 42, 136 - h, 26, h);
+    });
+    ctx.strokeStyle = '#d3d0e4';
+    ctx.beginPath();
+    ctx.moveTo(16, 136);
+    ctx.lineTo(240, 136);
+    ctx.stroke();
+  } else if (variant === 'storyboard') {
+    // 6-card creative storyboard grid
+    const cardColors = ['#f9e5da', '#e2f1ed', '#e7e6f7', '#f7ecd6', '#e8efe9', '#f5e7ef'];
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 3; c++) {
+        const cx = 14 + c * 78;
+        const cy = 40 + r * 56;
+        ctx.fillStyle = cardColors[r * 3 + c];
+        ctx.fillRect(cx, cy, 70, 46);
+        ctx.fillStyle = '#3a322b';
+        ctx.fillRect(cx + 8, cy + 10, 44, 4);
+        ctx.fillStyle = 'rgba(58,50,43,0.45)';
+        ctx.fillRect(cx + 8, cy + 20, 52, 3);
+        ctx.fillRect(cx + 8, cy + 28, 38, 3);
+      }
+    }
+  } else if (variant === 'slidePreview') {
+    // Wide executive presentation slide mockup
+    ctx.fillStyle = '#ebf0ec';
+    ctx.fillRect(14, 40, 108, 102);
+    ctx.fillStyle = '#263934';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('94%', 28, 86);
+    ctx.fillStyle = '#596762';
+    ctx.font = '10px sans-serif';
+    ctx.fillText('DATA HEALTH', 28, 106);
+
+    ctx.fillStyle = '#f5f0e7';
+    ctx.fillRect(132, 40, 110, 102);
+    [52, 74, 38, 82].forEach((bw, idx) => {
+      ctx.fillStyle = idx === 3 ? '#d96b43' : '#3d8b80';
+      ctx.fillRect(144, 54 + idx * 20, bw, 10);
+    });
   } else {
     // Summary score card
     ctx.fillStyle = '#f3ece4';
@@ -485,6 +577,69 @@ const CHARACTER_SKIN_SPECS: Record<CharacterTextureId, CharacterSkinSpec> = {
     mouthColor: '#9B6352',
     accent: '#C88B3D',
     hasTie: true
+  },
+  architect: {
+    skin: '#ECC0A2',
+    skinLight: '#F4CEB4',
+    skinShade: '#D7A585',
+    cheek: '#E29E84',
+    hair: '#3E2B23',
+    hairLight: '#543C31',
+    hairDark: '#2A1D17',
+    shirt: '#FAF4EE',
+    shirtShade: '#E6DDD3',
+    vest: '#D96B43',
+    vestLight: '#E77F58',
+    vestDark: '#B3512E',
+    pants: '#444952',
+    pantsShade: '#343840',
+    shoe: '#46372E',
+    shoeSole: '#2B211B',
+    eyeColor: '#26201D',
+    mouthColor: '#9E6655',
+    accent: '#F0C078'
+  },
+  designer: {
+    skin: '#E6B698',
+    skinLight: '#F0C6AC',
+    skinShade: '#D19D7D',
+    cheek: '#DE987D',
+    hair: '#282328',
+    hairLight: '#3C353C',
+    hairDark: '#1A161A',
+    shirt: '#F3F7F6',
+    shirtShade: '#DCE5E2',
+    vest: '#3D8B80',
+    vestLight: '#51A196',
+    vestDark: '#2B6E65',
+    pants: '#454B54',
+    pantsShade: '#343941',
+    shoe: '#3E322B',
+    shoeSole: '#251E1A',
+    eyeColor: '#26201D',
+    mouthColor: '#9A6252',
+    accent: '#E3B462'
+  },
+  crafter: {
+    skin: '#F1C8AD',
+    skinLight: '#F8D7C1',
+    skinShade: '#DDAD8E',
+    cheek: '#E5A68E',
+    hair: '#4B3950',
+    hairLight: '#624C69',
+    hairDark: '#36283B',
+    shirt: '#F3F2FA',
+    shirtShade: '#DFDDF0',
+    vest: '#6A67B8',
+    vestLight: '#7E7BCC',
+    vestDark: '#514E99',
+    pants: '#434854',
+    pantsShade: '#323640',
+    shoe: '#403438',
+    shoeSole: '#261F22',
+    eyeColor: '#26201D',
+    mouthColor: '#9E6655',
+    accent: '#9AE0D2'
   }
 };
 
@@ -806,19 +961,27 @@ export function createOfficeTextures(renderer: THREE.WebGLRenderer): OfficeTextu
   const plasterWall = createPlasterWallTexture(maxAnisotropy);
   const corkboard = createCorkboardTexture(maxAnisotropy);
   const contactShadow = createContactShadowTexture();
-  const screenTextures = {
+  const screenTextures: Record<ScreenTextureId, THREE.CanvasTexture> = {
     parser: createMonitorScreenTexture('parser', maxAnisotropy),
     quality: createMonitorScreenTexture('quality', maxAnisotropy),
     stats: createMonitorScreenTexture('stats', maxAnisotropy),
     summary: createMonitorScreenTexture('summary', maxAnisotropy),
-    leader: createMonitorScreenTexture('leader', maxAnisotropy)
+    leader: createMonitorScreenTexture('leader', maxAnisotropy),
+    architect: createMonitorScreenTexture('architect', maxAnisotropy),
+    designer: createMonitorScreenTexture('designer', maxAnisotropy),
+    crafter: createMonitorScreenTexture('crafter', maxAnisotropy),
+    storyboard: createMonitorScreenTexture('storyboard', maxAnisotropy),
+    slidePreview: createMonitorScreenTexture('slidePreview', maxAnisotropy)
   };
-  const characterSkins = {
+  const characterSkins: Record<CharacterTextureId, CharacterPixelTextures> = {
     parser: createCharacterPixelTextures(CHARACTER_SKIN_SPECS.parser),
     quality: createCharacterPixelTextures(CHARACTER_SKIN_SPECS.quality),
     stats: createCharacterPixelTextures(CHARACTER_SKIN_SPECS.stats),
     summary: createCharacterPixelTextures(CHARACTER_SKIN_SPECS.summary),
-    leader: createCharacterPixelTextures(CHARACTER_SKIN_SPECS.leader)
+    leader: createCharacterPixelTextures(CHARACTER_SKIN_SPECS.leader),
+    architect: createCharacterPixelTextures(CHARACTER_SKIN_SPECS.architect),
+    designer: createCharacterPixelTextures(CHARACTER_SKIN_SPECS.designer),
+    crafter: createCharacterPixelTextures(CHARACTER_SKIN_SPECS.crafter)
   };
   const courtyard = createCourtyardPixelTextures();
 

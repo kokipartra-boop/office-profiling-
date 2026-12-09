@@ -6,7 +6,9 @@ import {
   Moon,
   Pause,
   Play,
+  Presentation,
   Send,
+  Sparkles,
   Sun,
   Table2,
   Trash2,
@@ -15,15 +17,18 @@ import {
 import { SampleDataset } from '../data/datasets';
 import { LightingMode, SimulationSpeed } from '../scene/OfficeSceneManager';
 import {
-  buildProfilingReportCsv,
+  buildProfilingWorkbookBytes,
   CsvProfileResult,
   LEADER_ROLE,
   LeaderLiveState,
   OfficePhase,
+  PptPhase,
+  PptWorkerId,
   WORKER_ROLES,
   WorkerId,
   WorkerLiveState
 } from '../utils/csvProfiler';
+import { GeneratedPptDeck } from '../utils/pptGenerator';
 import { getLeaderStatusVisual, LeaderAvatar } from './WorkerAvatar';
 
 interface LeaderCommandPanelProps {
@@ -35,19 +40,25 @@ interface LeaderCommandPanelProps {
   profile: CsvProfileResult | null;
   datasets: SampleDataset[];
   selectedSampleId: SampleDataset['id'] | null;
+  canAppendSecondFile: boolean;
   isPlaying: boolean;
   speedMultiplier: SimulationSpeed;
   lightingMode: LightingMode;
-  onUploadCsvFile: (file: File) => void;
+  onUploadCsvFiles: (files: File[], mode?: 'replace' | 'append') => void;
   onSelectSample: (id: SampleDataset['id']) => void;
   onDelegateTask: () => void;
   onClearCsv: () => void;
   onTogglePlay: () => void;
   onChangeSpeedMultiplier: (speed: SimulationSpeed) => void;
   onChangeLightingMode: (mode: LightingMode) => void;
-  onJumpToWorker: (workerId: WorkerId) => void;
+  onJumpToWorker: (workerId: WorkerId | PptWorkerId) => void;
   onOpenOutputModal: () => void;
   onReturnToMainOffice: () => void;
+  pptPhase: PptPhase;
+  pptDeck: GeneratedPptDeck | null;
+  onDelegateProfileToPpt: () => void;
+  onOpenBriefModal: () => void;
+  onOpenDeckPreview: () => void;
 }
 
 export function LeaderCommandPanel({
@@ -59,10 +70,11 @@ export function LeaderCommandPanel({
   profile,
   datasets,
   selectedSampleId,
+  canAppendSecondFile,
   isPlaying,
   speedMultiplier,
   lightingMode,
-  onUploadCsvFile,
+  onUploadCsvFiles,
   onSelectSample,
   onDelegateTask,
   onClearCsv,
@@ -71,31 +83,43 @@ export function LeaderCommandPanel({
   onChangeLightingMode,
   onJumpToWorker,
   onOpenOutputModal,
-  onReturnToMainOffice
+  onReturnToMainOffice,
+  pptPhase,
+  pptDeck,
+  onDelegateProfileToPpt,
+  onOpenBriefModal,
+  onOpenDeckPreview
 }: LeaderCommandPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const appendInputRef = useRef<HTMLInputElement | null>(null);
   const statusVisual = getLeaderStatusVisual(leaderState);
   const canPlayPause =
     officePhase === 'DELEGATING' || officePhase === 'WORKING' || officePhase === 'COMBINING';
   const isCompleted = officePhase === 'COMPLETED_IDLE';
 
-  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      onUploadCsvFile(file);
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>, mode: 'replace' | 'append') => {
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    if (files.length > 0) {
+      onUploadCsvFiles(files, mode);
     }
     e.target.value = '';
   };
 
-  const handleDownloadCsv = () => {
+  const handleDownloadWorkbook = () => {
     if (!profile) return;
-    const csvContent = buildProfilingReportCsv(profile);
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const bytes = buildProfilingWorkbookBytes(profile);
+    const blob = new Blob([bytes.buffer as ArrayBuffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    const cleanBase = profile.fileName.replace(/\.csv$/i, '') || 'dataset';
+    const cleanBase =
+      profile.files
+        .map((f) => f.tableName)
+        .join('_')
+        .replace(/[^a-zA-Z0-9_-]/g, '_') || 'dataset';
     link.href = url;
-    link.download = `profil_${cleanBase}.csv`;
+    link.download = `Data_Profiling_${cleanBase}.xlsx`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -108,7 +132,7 @@ export function LeaderCommandPanel({
     <aside
       aria-label="Kontrol Penuh Kantor di Ruangan Pemimpin"
       data-testid="leader-command-panel"
-      className="fixed top-4 right-4 z-20 w-[405px] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-154px)] overflow-y-auto bg-[#fcfaf6]/97 border border-[#dcd2c4] rounded-2xl shadow-[0_14px_38px_rgba(44,38,33,0.12)] p-3.5 sm:p-4 text-[#2c2621]"
+      className="cozy-scroll fixed top-4 right-4 z-20 w-[405px] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-120px)] overflow-y-auto bg-[#fcfaf6]/92 border border-[#dcd2c4]/85 rounded-2xl shadow-[0_14px_38px_rgba(44,38,33,0.12)] p-3.5 sm:p-4 text-[#2c2621]"
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
@@ -141,7 +165,7 @@ export function LeaderCommandPanel({
           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-[#f1eae0] text-[#2c2621] hover:bg-[#e5dcd0] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Kantor Utama</span>
+          <span>Semua Lantai</span>
         </button>
       </div>
 
@@ -158,9 +182,18 @@ export function LeaderCommandPanel({
           ref={fileInputRef}
           type="file"
           accept=".csv,text/csv"
-          onChange={handleFileChange}
+          multiple
+          onChange={(e) => handleFileChange(e, 'replace')}
           className="hidden"
-          aria-label="Unggah file CSV dari Ruangan Pemimpin"
+          aria-label="Unggah 1 atau 2 file CSV dari Ruangan Pemimpin"
+        />
+        <input
+          ref={appendInputRef}
+          type="file"
+          accept=".csv,text/csv"
+          onChange={(e) => handleFileChange(e, 'append')}
+          className="hidden"
+          aria-label="Tambah file CSV kedua untuk validasi silang"
         />
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -172,6 +205,16 @@ export function LeaderCommandPanel({
             <Upload className="w-3.5 h-3.5" />
             <span>Unggah CSV</span>
           </button>
+
+          {canAppendSecondFile && (
+            <button
+              type="button"
+              onClick={() => appendInputRef.current?.click()}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-[#eaf1ed] text-[#2e5540] border border-[#cde0d4] hover:bg-[#dce9e2] transition-colors cursor-pointer"
+            >
+              <span>+ File ke-2</span>
+            </button>
+          )}
 
           {datasets.map((ds) => {
             const active = ds.id === selectedSampleId;
@@ -422,7 +465,7 @@ export function LeaderCommandPanel({
 
         <button
           type="button"
-          onClick={handleDownloadCsv}
+          onClick={handleDownloadWorkbook}
           disabled={!isCompleted || !profile}
           className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
             isCompleted && profile
@@ -431,9 +474,67 @@ export function LeaderCommandPanel({
           }`}
         >
           <Download className="w-3.5 h-3.5" />
-          <span>Unduh (.csv)</span>
+          <span>Unduh (.xlsx)</span>
         </button>
       </div>
+
+      {/* 5. Delegasi ke Creative PPT Studio (Lantai 2) */}
+      <section
+        className="mt-3 pt-2.5 border-t border-[#e8dfd2]"
+        aria-label="Delegasi ke Creative PPT Studio Lantai 2"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold text-[#5e5248]">
+            Creative PPT Studio · Lantai 2
+          </h3>
+          <span className="font-mono-tabular text-[10.5px] text-[#6d6157]">
+            {pptPhase === 'COMPLETED_IDLE'
+              ? 'Deck Siap'
+              : pptPhase === 'IDLE_ROAM'
+                ? 'Standby'
+                : 'Sedang Menyusun...'}
+          </span>
+        </div>
+
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onDelegateProfileToPpt}
+            disabled={!profile}
+            className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+              profile
+                ? 'bg-[#D96B43] text-[#fcfaf6] hover:bg-[#c05832] cursor-pointer'
+                : 'bg-[#f4efe8] text-[#a4988c] cursor-not-allowed'
+            }`}
+          >
+            <Presentation className="w-3.5 h-3.5" />
+            <span>Delegasikan Hasil ke Studio PPT</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenBriefModal}
+            className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-[#f1eae0] text-[#2c2621] hover:bg-[#e5dcd0] transition-colors cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#D96B43]" />
+            <span>Brief PPT Baru</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenDeckPreview}
+            disabled={!pptDeck}
+            className={`flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium transition-colors ${
+              pptDeck
+                ? 'bg-[#e7efe9] text-[#2e5540] hover:bg-[#dbe7df] cursor-pointer'
+                : 'bg-[#f4efe8] text-[#a4988c] cursor-not-allowed'
+            }`}
+          >
+            <Presentation className="w-3.5 h-3.5" />
+            <span>Preview Slide</span>
+          </button>
+        </div>
+      </section>
     </aside>
   );
 }

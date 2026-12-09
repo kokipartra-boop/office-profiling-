@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createInitialAgents,
+  createInitialFloor2Agents,
+  FLOOR2_ROOM_BOUNDS,
+  FLOOR2_SPACE,
   isPointBlocked,
   ROOM_BOUNDS,
   stepAgentDeliverToTable,
@@ -51,6 +54,42 @@ const U_DESK_SPECS = [
     deskFacingYaw: Math.PI / 2,
     dropOffX: 1.46,
     dropOffZ: 0.85,
+    dropOffYaw: -Math.PI / 2
+  }
+];
+
+const FLOOR2_DESK_SPECS = [
+  {
+    id: 'architect' as const,
+    seatX: -3.13,
+    seatZ: -0.35,
+    seatEntryX: -2.55,
+    seatEntryZ: -0.35,
+    deskFacingYaw: -Math.PI / 2,
+    dropOffX: -1.34,
+    dropOffZ: 0.35,
+    dropOffYaw: Math.PI / 2
+  },
+  {
+    id: 'designer' as const,
+    seatX: 0.0,
+    seatZ: -1.63,
+    seatEntryX: 0.0,
+    seatEntryZ: -1.05,
+    deskFacingYaw: Math.PI,
+    dropOffX: 0.0,
+    dropOffZ: -0.52,
+    dropOffYaw: 0
+  },
+  {
+    id: 'crafter' as const,
+    seatX: 3.13,
+    seatZ: -0.35,
+    seatEntryX: 2.55,
+    seatEntryZ: -0.35,
+    deskFacingYaw: Math.PI / 2,
+    dropOffX: 1.34,
+    dropOffZ: 0.35,
     dropOffYaw: -Math.PI / 2
   }
 ];
@@ -127,4 +166,43 @@ test('IDLE_ROAM pauses produce natural head-look variation before resuming walk'
     }
   }
   assert.equal(sawLookVariation, true);
+});
+
+test('Floor 2 Creative PPT Studio workers roam collision-free, rush to studio desks, and deliver to studio table', () => {
+  const f2Agents = createInitialFloor2Agents(FLOOR2_DESK_SPECS);
+  const seed = { value: 7 };
+
+  for (let step = 0; step < 260; step++) {
+    stepWorkerLocomotion(f2Agents, 'IDLE_ROAM', 0.05, seed, FLOOR2_SPACE);
+    for (const a of f2Agents) {
+      assert.ok(a.x >= FLOOR2_ROOM_BOUNDS.minX && a.x <= FLOOR2_ROOM_BOUNDS.maxX);
+      assert.ok(a.z >= FLOOR2_ROOM_BOUNDS.minZ && a.z <= FLOOR2_ROOM_BOUNDS.maxZ);
+      assert.equal(
+        isPointBlocked(a.x, a.z, undefined, FLOOR2_SPACE),
+        false,
+        `Floor 2 worker ${a.id} entered obstacle at (${a.x}, ${a.z})`
+      );
+    }
+  }
+
+  let arrived = false;
+  for (let step = 0; step < 260; step++) {
+    const res = stepWorkerLocomotion(f2Agents, 'RUSH_TO_DESK', 0.05, seed, FLOOR2_SPACE);
+    if (res.allArrivedAtDesk) {
+      arrived = true;
+      break;
+    }
+  }
+  assert.equal(arrived, true, 'All 3 Floor 2 workers must reach their studio desks');
+
+  for (let i = 0; i < f2Agents.length; i++) {
+    let delivered = false;
+    for (let step = 0; step < 200; step++) {
+      if (stepAgentDeliverToTable(f2Agents[i], f2Agents, i, 0.05, FLOOR2_SPACE)) {
+        delivered = true;
+        break;
+      }
+    }
+    assert.equal(delivered, true, `Floor 2 worker ${f2Agents[i].id} must reach studio table drop-off`);
+  }
 });

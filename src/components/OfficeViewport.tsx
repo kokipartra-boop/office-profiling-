@@ -10,17 +10,23 @@ import {
   LeaderLiveState,
   OfficeEntityId,
   OfficePhase,
+  OfficeViewMode,
+  PptPhase,
+  PptWorkerId,
   WORKER_ROLES,
   WorkerId,
   WorkerLiveState
 } from '../utils/csvProfiler';
 
 export interface OfficeViewportHandle {
-  focusWorker: (workerId: WorkerId | null) => void;
+  focusWorker: (workerId: WorkerId | PptWorkerId | null) => void;
+  focusView: (view: OfficeViewMode) => void;
   focusLeaderOffice: () => void;
   resetCamera: () => void;
   startCsvJob: () => void;
   resetToIdle: () => void;
+  startPptJob: (options?: { fromProfiling?: boolean }) => void;
+  resetPptToIdle: () => void;
 }
 
 interface OfficeViewportProps {
@@ -35,6 +41,10 @@ interface OfficeViewportProps {
   onWorkerStatesChange: (states: Record<WorkerId, WorkerLiveState>) => void;
   onLeaderStateChange: (state: LeaderLiveState) => void;
   onDeliveredChange: (delivered: Record<WorkerId, boolean>) => void;
+  onPptPhaseChange: (phase: PptPhase) => void;
+  onPptActiveStageChange: (workerId: PptWorkerId) => void;
+  onPptWorkerStatesChange: (states: Record<PptWorkerId, WorkerLiveState>) => void;
+  onPptDeliveredChange: (delivered: Record<PptWorkerId, boolean>) => void;
 }
 
 export const OfficeViewport = forwardRef<OfficeViewportHandle, OfficeViewportProps>(
@@ -50,7 +60,11 @@ export const OfficeViewport = forwardRef<OfficeViewportHandle, OfficeViewportPro
       onPhaseChange,
       onWorkerStatesChange,
       onLeaderStateChange,
-      onDeliveredChange
+      onDeliveredChange,
+      onPptPhaseChange,
+      onPptActiveStageChange,
+      onPptWorkerStatesChange,
+      onPptDeliveredChange
     },
     ref
   ) {
@@ -66,7 +80,11 @@ export const OfficeViewport = forwardRef<OfficeViewportHandle, OfficeViewportPro
       onPhaseChange,
       onWorkerStatesChange,
       onLeaderStateChange,
-      onDeliveredChange
+      onDeliveredChange,
+      onPptPhaseChange,
+      onPptActiveStageChange,
+      onPptWorkerStatesChange,
+      onPptDeliveredChange
     });
     callbacksRef.current = {
       onSelectWorker,
@@ -75,12 +93,19 @@ export const OfficeViewport = forwardRef<OfficeViewportHandle, OfficeViewportPro
       onPhaseChange,
       onWorkerStatesChange,
       onLeaderStateChange,
-      onDeliveredChange
+      onDeliveredChange,
+      onPptPhaseChange,
+      onPptActiveStageChange,
+      onPptWorkerStatesChange,
+      onPptDeliveredChange
     };
 
     useImperativeHandle(ref, () => ({
       focusWorker: (workerId) => {
         managerRef.current?.focusWorker(workerId);
+      },
+      focusView: (view) => {
+        managerRef.current?.focusView(view);
       },
       focusLeaderOffice: () => {
         managerRef.current?.focusLeaderOffice();
@@ -93,6 +118,12 @@ export const OfficeViewport = forwardRef<OfficeViewportHandle, OfficeViewportPro
       },
       resetToIdle: () => {
         managerRef.current?.resetToIdle();
+      },
+      startPptJob: (options) => {
+        managerRef.current?.startPptJob(options);
+      },
+      resetPptToIdle: () => {
+        managerRef.current?.resetPptToIdle();
       }
     }));
 
@@ -114,6 +145,10 @@ export const OfficeViewport = forwardRef<OfficeViewportHandle, OfficeViewportPro
         onWorkerStatesChange: (states) => callbacksRef.current.onWorkerStatesChange(states),
         onLeaderStateChange: (state) => callbacksRef.current.onLeaderStateChange(state),
         onDeliveredChange: (deliv) => callbacksRef.current.onDeliveredChange(deliv),
+        onPptPhaseChange: (phase) => callbacksRef.current.onPptPhaseChange(phase),
+        onPptActiveStageChange: (id) => callbacksRef.current.onPptActiveStageChange(id),
+        onPptWorkerStatesChange: (states) => callbacksRef.current.onPptWorkerStatesChange(states),
+        onPptDeliveredChange: (deliv) => callbacksRef.current.onPptDeliveredChange(deliv),
         onContextLost: (lost) => setContextLost(lost)
       });
 

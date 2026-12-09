@@ -1,5 +1,12 @@
+export interface DatasetFileEntry {
+  fileName: string;
+  tableName: string;
+  encoding: string;
+  csvText: string;
+}
+
 export interface SampleDataset {
-  id: 'cafe_orders' | 'sales_transactions';
+  id: 'orders_menu_master' | 'cafe_orders' | 'sales_transactions';
   label: string;
   fileName: string;
   encoding: string;
@@ -8,9 +15,70 @@ export interface SampleDataset {
   categoryColumn: string;
   dateColumn: string;
   csvText: string;
+  files?: DatasetFileEntry[];
 }
 
+const MENU_MASTER_CSV = `menu_id,menu_name,category,standard_price,is_active
+MN-001,Kopi Susu Gula Aren,Coffee,28000,Yes
+MN-002,Americano Dingin,Coffee,26000,Yes
+MN-003,Matcha Oat Latte,Non-Coffee,38000,Yes
+MN-004,Hojicha Latte,Non-Coffee,39000,Yes
+MN-005,Butter Croissant,Pastry,27000,Yes
+MN-006,Almond Tart,Pastry,32000,Yes
+MN-007,Caramel Macchiato,Coffee,36000,Yes
+MN-008,Earl Grey Milk Tea,Non-Coffee,35000,Yes
+MN-009,Cinnamon Roll,Pastry,31000,Yes
+MN-010,Cold Brew Citrus,Coffee,34000,No`;
+
+const ORDERS_RAW_CSV = `order_id,order_date,order_time,menu_id,item_name,category,qty,unit_price,total_amount,payment_method
+ORD-2001,2026-11-01,08:15:00,MN-001,Kopi Susu Gula Aren,Coffee,2,28000,56000,QRIS
+ORD-2002,2026-11-01,08:24:00,MN-003,Matcha Oat Latte,Non-Coffee,1,38000,38000,Cash
+ORD-2003,02/11/2026,08:40,MN-005,Butter Croissant,Pastry,2,27000,54000,QRIS
+ORD-2004,2026-11-02,09:05:00,MN-002,Americano Dingin, coffee ,1,26000,26000,E-Wallet
+ORD-2005,2026-11-03,09:18:00,MN-006,Almond Tart,Pastry,3,32000,96000,Debit
+ORD-2006,2026/11/04,09.45,MN-007,Caramel Macchiato,Coffee,2,36000,72000,qris 
+ORD-2007,2026-11-05,10:12:00,MN-004,Hojicha Latte,NON-COFFEE,1,39000,39000,QRIS
+ORD-2008,2026-11-05,10:30:00,MN-008,Earl Grey Milk Tea,Non-Coffee,1,35000,35000,Cash
+ORD-2008,2026-11-05,10:30:00,MN-008,Earl Grey Milk Tea,Non-Coffee,1,35000,35000,Cash
+ORD-2009,2026-11-06,11:02:00,MN-001,Kopi Susu Gula Aren,Coffee,2,25000,50000,E-Wallet
+ORD-2010,2026-11-07,11:25:00,MN-999,Menu Musiman Khusus,Coffee,1,42000,42000,QRIS
+ORD-2011,2026-11-31,12:10:00,MN-009,Cinnamon Roll,Pastry,2,31000,62000,Cash
+ORD-2012,2026-11-08,13:00:00,MN-003,,Non-Coffee,1,15000,15000,
+ORD-2013,2026-11-09,13:45:00,MN-010,Cold Brew Citrus,Coffee,0,34000,0,QRIS
+ORD-2014,2026-11-10,14:20:00,MN-005,Butter Croissant,Pastry,-1,27000,-27000,Cash
+ORD-2015,2026-11-11,15:05:00,MN-002,Americano Dingin,Coffee,2,26000,60000,e-wallet
+ORD-2016,2026-11-12,15:40:00,MN-001,Kopi Susu Gula Aren,Coffee,10,28000,280000,QRIS
+ORD-2017,2026-11-12,16:15:00,MN-006,Almond Tart,Pastry,1,32000,32000,Debit
+ORD-2018,2026-11-13,16:50:00,MN-007,Caramel Macchiato,Coffee,1,36000,36000,QRIS
+ORD-2019,2026-11-14,17:10:00,MN-004,Hojicha Latte,Non-Coffee,2,39000,78000,E-Wallet`;
+
 export const SAMPLE_DATASETS: SampleDataset[] = [
+  {
+    id: 'orders_menu_master',
+    label: 'Orders & Menu',
+    fileName: 'orders_raw.csv + menu_master.csv',
+    encoding: 'UTF-8',
+    description:
+      'Audit relasional 2 tabel: orders_raw.csv (transaksi) divalidasi silang terhadap menu_master.csv.',
+    numericColumn: 'total_amount',
+    categoryColumn: 'category',
+    dateColumn: 'order_date',
+    csvText: ORDERS_RAW_CSV,
+    files: [
+      {
+        fileName: 'orders_raw.csv',
+        tableName: 'orders_raw',
+        encoding: 'UTF-8',
+        csvText: ORDERS_RAW_CSV
+      },
+      {
+        fileName: 'menu_master.csv',
+        tableName: 'menu_master',
+        encoding: 'UTF-8',
+        csvText: MENU_MASTER_CSV
+      }
+    ]
+  },
   {
     id: 'cafe_orders',
     label: 'Pesanan Kafe',

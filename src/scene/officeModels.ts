@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { OfficeEntityId, WorkerId } from '../utils/csvProfiler';
+import { OfficeEntityId, PptWorkerId, WorkerId } from '../utils/csvProfiler';
 import { OfficeTextureSet } from './officeTextures';
 
-export interface StationInstance {
-  id: WorkerId;
+export const FLOOR2_Y = 2.6;
+
+export interface StationInstance<TId extends string = WorkerId> {
+  id: TId;
   root: THREE.Group;
   workerGroup: THREE.Group;
   bodyPivot: THREE.Group;
@@ -30,6 +32,15 @@ export interface StationInstance {
   dropOffYaw: number;
   tableSlotPos: THREE.Vector3;
   packetMesh: THREE.Group;
+}
+
+export type PptStationInstance = StationInstance<PptWorkerId>;
+
+export interface Floor2FadeMaterialHandle {
+  material: THREE.Material;
+  baseOpacity: number;
+  baseTransparent: boolean;
+  baseDepthWrite: boolean;
 }
 
 export interface LeaderOfficeInstance {
@@ -63,19 +74,31 @@ export interface LeaderOfficeInstance {
 export interface OfficeDiorama {
   root: THREE.Group;
   stations: Record<WorkerId, StationInstance>;
+  floor2Stations: Record<PptWorkerId, PptStationInstance>;
   leader: LeaderOfficeInstance;
   interactiveProxies: THREE.Mesh[];
+  floor2Proxies: THREE.Mesh[];
+  floor2FadeMaterials: Floor2FadeMaterialHandle[];
   centerTablePos: THREE.Vector3;
   centerTableLightPos: THREE.Vector3;
+  studioTablePos: THREE.Vector3;
+  studioTableLightPos: THREE.Vector3;
   combineGlowMaterial: THREE.MeshBasicMaterial;
   combineGlowRing: THREE.Mesh;
   finalReportGroup: THREE.Group;
+  studioCombineGlowMaterial: THREE.MeshBasicMaterial;
+  studioCombineGlowRing: THREE.Mesh;
+  finalDeckGroup: THREE.Group;
+  studioPreviewMaterial: THREE.MeshStandardMaterial;
+  studioWindowGlassMaterial: THREE.MeshStandardMaterial;
+  crossFloorTransferPacket: THREE.Group;
   windowGlassMaterial: THREE.MeshStandardMaterial;
   floorShadeMaterial: THREE.MeshStandardMaterial;
   exteriorLanternMaterials: THREE.MeshStandardMaterial[];
   exteriorLanternPools: THREE.MeshBasicMaterial[];
   floorLampLight: THREE.PointLight;
   activeDeskLight: THREE.PointLight;
+  studioActiveLight: THREE.PointLight;
   dispose: () => void;
 }
 
@@ -85,14 +108,14 @@ interface CharacterStyleConfig {
   vestHex: number;
   hairHex: number;
   skinHex: number;
-  propType: 'cap' | 'visor' | 'glasses' | 'beret' | 'leader';
+  propType: 'cap' | 'visor' | 'glasses' | 'beret' | 'leader' | 'drafting' | 'studioBeret' | 'goggles';
 }
 
-interface WorkerStyleConfig extends CharacterStyleConfig {
-  id: WorkerId;
+interface WorkerStyleConfig<TId extends OfficeEntityId = WorkerId> extends CharacterStyleConfig {
+  id: TId;
   position: [number, number, number];
   rotationY: number;
-  screenKey: WorkerId;
+  screenKey: TId;
   camSideSign: 1 | -1;
   dropOffPos: [number, number, number];
   dropOffYaw: number;
@@ -160,6 +183,54 @@ const WORKER_CONFIGS: WorkerStyleConfig[] = [
     dropOffPos: [1.46, 0, 0.85],
     dropOffYaw: -Math.PI / 2,
     tableSlotPos: [0.66, 0.805, 0.85]
+  }
+];
+
+const FLOOR2_WORKER_CONFIGS: Array<WorkerStyleConfig<PptWorkerId>> = [
+  {
+    id: 'architect',
+    position: [-3.65, FLOOR2_Y, -0.35],
+    rotationY: Math.PI / 2,
+    shirtHex: 0xfaf4ee,
+    vestHex: 0xd96b43,
+    hairHex: 0x3e2b23,
+    skinHex: 0xecc0a2,
+    propType: 'drafting',
+    screenKey: 'architect',
+    camSideSign: 1,
+    dropOffPos: [-1.34, FLOOR2_Y, 0.35],
+    dropOffYaw: Math.PI / 2,
+    tableSlotPos: [-0.55, FLOOR2_Y + 0.805, 0.35]
+  },
+  {
+    id: 'designer',
+    position: [0.0, FLOOR2_Y, -2.15],
+    rotationY: 0,
+    shirtHex: 0xf3f7f6,
+    vestHex: 0x3d8b80,
+    hairHex: 0x282328,
+    skinHex: 0xe6b698,
+    propType: 'studioBeret',
+    screenKey: 'designer',
+    camSideSign: 1,
+    dropOffPos: [0.0, FLOOR2_Y, -0.52],
+    dropOffYaw: 0,
+    tableSlotPos: [0.0, FLOOR2_Y + 0.805, 0.08]
+  },
+  {
+    id: 'crafter',
+    position: [3.65, FLOOR2_Y, -0.35],
+    rotationY: -Math.PI / 2,
+    shirtHex: 0xf3f2fa,
+    vestHex: 0x6a67b8,
+    hairHex: 0x4b3950,
+    skinHex: 0xf1c8ad,
+    propType: 'goggles',
+    screenKey: 'crafter',
+    camSideSign: -1,
+    dropOffPos: [1.34, FLOOR2_Y, 0.35],
+    dropOffYaw: -Math.PI / 2,
+    tableSlotPos: [0.55, FLOOR2_Y + 0.805, 0.35]
   }
 ];
 
@@ -647,6 +718,74 @@ function buildWorkerCharacter(
     micBoom.position.set(0.175, -0.032, 0.08);
     micBoom.rotation.x = 0.2;
     headGroup.add(bridge, earpiece, micBoom);
+  } else if (cfg.propType === 'drafting') {
+    // Storyline Architect: warm brass spectacles + stylus pencil behind ear
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xc98b44, roughness: 0.34, metalness: 0.52 });
+    const lensMat = new THREE.MeshStandardMaterial({
+      color: 0xfbf2e8,
+      transparent: true,
+      opacity: 0.35,
+      roughness: 0.14
+    });
+    [-0.082, 0.082].forEach((gx) => {
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.088, 0.024), brassMat);
+      frame.position.set(gx, -0.005, 0.18);
+      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.056, 0.027), lensMat);
+      lens.position.set(gx, -0.005, 0.181);
+      headGroup.add(frame, lens);
+    });
+    const pencil = new THREE.Mesh(
+      new THREE.BoxGeometry(0.026, 0.026, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0xf0c078, roughness: 0.55 })
+    );
+    pencil.position.set(-0.184, 0.045, 0.02);
+    pencil.rotation.x = -0.22;
+    headGroup.add(pencil);
+  } else if (cfg.propType === 'studioBeret') {
+    // Slide Designer: sage-teal tilted artist beret with gold clasp
+    const beretGroup = new THREE.Group();
+    beretGroup.position.set(0.02, 0.165, 0);
+    beretGroup.rotation.z = -0.18;
+    const band = new THREE.Mesh(
+      new THREE.BoxGeometry(0.355, 0.048, 0.355),
+      new THREE.MeshStandardMaterial({ color: 0x2b6e65, roughness: 0.78 })
+    );
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.075, 0.39), capMat);
+    crown.position.y = 0.054;
+    crown.castShadow = true;
+    const badge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.046, 0.046, 0.024),
+      new THREE.MeshStandardMaterial({ color: 0xe3b462, roughness: 0.35, metalness: 0.55 })
+    );
+    badge.position.set(-0.11, 0.05, 0.195);
+    beretGroup.add(band, crown, badge);
+    headGroup.add(beretGroup);
+  } else if (cfg.propType === 'goggles') {
+    // Visual & Chart Crafter: indigo beanie + cyan studio visor goggles
+    const beanie = new THREE.Mesh(new THREE.BoxGeometry(0.362, 0.09, 0.362), capMat);
+    beanie.position.set(0, 0.15, 0);
+    beanie.castShadow = true;
+    const strap = new THREE.Mesh(
+      new THREE.BoxGeometry(0.368, 0.042, 0.368),
+      new THREE.MeshStandardMaterial({ color: 0x3b386b, roughness: 0.65 })
+    );
+    strap.position.set(0, 0.088, 0);
+    const goggleRim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.31, 0.078, 0.044),
+      new THREE.MeshStandardMaterial({ color: 0x323648, roughness: 0.4, metalness: 0.35 })
+    );
+    goggleRim.position.set(0, 0.085, 0.182);
+    const goggleLens = new THREE.Mesh(
+      new THREE.BoxGeometry(0.25, 0.048, 0.048),
+      new THREE.MeshStandardMaterial({
+        color: 0x9ae0d2,
+        emissive: 0x62b8aa,
+        emissiveIntensity: 0.2,
+        roughness: 0.15
+      })
+    );
+    goggleLens.position.set(0, 0.085, 0.184);
+    headGroup.add(beanie, strap, goggleRim, goggleLens);
   }
 
   bodyPivot.add(headGroup);
@@ -676,10 +815,10 @@ function buildWorkerCharacter(
   };
 }
 
-function buildWorkstation(
-  cfg: WorkerStyleConfig,
+function buildWorkstation<TId extends WorkerId | PptWorkerId>(
+  cfg: WorkerStyleConfig<TId>,
   tex: OfficeTextureSet
-): StationInstance {
+): StationInstance<TId> {
   const root = new THREE.Group();
   root.position.set(...cfg.position);
   root.rotation.y = cfg.rotationY;
@@ -1760,22 +1899,378 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
   activeDeskLight.position.set(0, 1.35, 0.85);
   root.add(activeDeskLight);
 
+  // 7. Connecting Staircase & Floor 2 — Creative PPT Studio (open-front cutaway directly above Floor 1)
+  const floor2FadeGroup = new THREE.Group();
+  root.add(floor2FadeGroup);
+
+  // 7a. Connecting Oak & Glass Staircase rising from Floor 1 doorway wing (x=6.18, z=3.72 -> 0.42) up to Floor 2 Landing
+  const stairGroup = new THREE.Group();
+  const stairOakMat = new THREE.MeshStandardMaterial({ color: 0xd5b38c, roughness: 0.64 });
+  const stairStringerMat = new THREE.MeshStandardMaterial({ color: 0x574d45, roughness: 0.5, metalness: 0.25 });
+  const stairGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xeaf4f1,
+    transparent: true,
+    opacity: 0.26,
+    roughness: 0.1,
+    depthWrite: false
+  });
+
+  const stepCount = 11;
+  const stairX = 6.18;
+  const stairStartZ = 3.68;
+  const stairEndZ = 0.52;
+  for (let s = 0; s < stepCount; s++) {
+    const t = (s + 0.5) / stepCount;
+    const sy = ((s + 1) / stepCount) * FLOOR2_Y - 0.05;
+    const sz = THREE.MathUtils.lerp(stairStartZ, stairEndZ, t);
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.07, 0.3), stairOakMat);
+    tread.position.set(stairX, sy, sz);
+    tread.castShadow = true;
+    tread.receiveShadow = true;
+    stairGroup.add(tread);
+  }
+  // Angled side stringers & slim support legs
+  const runZ = stairStartZ - stairEndZ;
+  const stairLen = Math.hypot(runZ, FLOOR2_Y);
+  const stairAngle = Math.atan2(FLOOR2_Y, runZ);
+  [-0.43, 0.43].forEach((ox) => {
+    const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, stairLen), stairStringerMat);
+    stringer.position.set(stairX + ox, FLOOR2_Y * 0.48, (stairStartZ + stairEndZ) * 0.5);
+    stringer.rotation.x = stairAngle;
+    stringer.castShadow = true;
+    stairGroup.add(stringer);
+
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.05, stairLen), stairOakMat);
+    rail.position.set(stairX + ox, FLOOR2_Y * 0.48 + 0.58, (stairStartZ + stairEndZ) * 0.5);
+    rail.rotation.x = stairAngle;
+    stairGroup.add(rail);
+
+    const glassPanel = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.46, stairLen * 0.94), stairGlassMat);
+    glassPanel.position.set(stairX + ox, FLOOR2_Y * 0.48 + 0.32, (stairStartZ + stairEndZ) * 0.5);
+    glassPanel.rotation.x = stairAngle;
+    stairGroup.add(glassPanel);
+  });
+  [5.78, 6.58].forEach((px) => {
+    const stairPost = new THREE.Mesh(new THREE.BoxGeometry(0.09, FLOOR2_Y, 0.09), stairStringerMat);
+    stairPost.position.set(px, FLOOR2_Y * 0.5, 0.36);
+    stairPost.castShadow = true;
+    stairGroup.add(stairPost);
+  });
+  root.add(stairGroup);
+
+  // 7b. Vertical Architectural Timber Pillars grounding Floor 2 onto Floor 1 structure
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0xc29e76, roughness: 0.68 });
+  [
+    [-5.64, -4.18],
+    [5.64, -4.18],
+    [-5.64, 3.16],
+    [5.64, 3.16]
+  ].forEach(([px, pz]) => {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.22, FLOOR2_Y - 0.14, 0.22), pillarMat);
+    col.position.set(px, (FLOOR2_Y - 0.14) * 0.5, pz);
+    col.castShadow = true;
+    col.receiveShadow = true;
+    root.add(col);
+  });
+
+  // 7c. Floor 2 Slab, Landing Bridge, Cutaway Walls & Open-Front Glass Parapet (inside floor2FadeGroup)
+  const f2PlinthMat = new THREE.MeshStandardMaterial({ color: 0xc6a682, roughness: 0.72 });
+  const f2FloorMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: tex.woodFloor,
+    bumpMap: tex.woodBump,
+    bumpScale: 0.01,
+    roughness: 0.62,
+    metalness: 0.02
+  });
+  const f2WallMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: tex.plasterWall,
+    roughness: 0.88
+  });
+  const f2TrimMat = new THREE.MeshStandardMaterial({ color: 0xd0b08d, roughness: 0.7 });
+  const f2ParapetGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xeef6f3,
+    transparent: true,
+    opacity: 0.24,
+    roughness: 0.08,
+    metalness: 0.08,
+    depthWrite: false
+  });
+
+  const f2Slab = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.14, 7.6), f2PlinthMat);
+  f2Slab.position.set(0, FLOOR2_Y - 0.08, -0.55);
+  f2Slab.castShadow = true;
+  f2Slab.receiveShadow = true;
+  floor2FadeGroup.add(f2Slab);
+
+  const f2OakSurface = new THREE.Mesh(new THREE.BoxGeometry(11.38, 0.025, 7.48), f2FloorMat);
+  f2OakSurface.position.set(0, FLOOR2_Y - 0.005, -0.55);
+  f2OakSurface.receiveShadow = true;
+  floor2FadeGroup.add(f2OakSurface);
+
+  // Staircase Landing Terrace (x: 5.75..6.65, z: -1.15..0.55)
+  const f2LandingSlab = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.14, 1.75), f2PlinthMat);
+  f2LandingSlab.position.set(6.15, FLOOR2_Y - 0.08, -0.3);
+  f2LandingSlab.castShadow = true;
+  f2LandingSlab.receiveShadow = true;
+  const f2LandingTop = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.025, 1.7), f2OakSurface.material);
+  f2LandingTop.position.set(6.15, FLOOR2_Y - 0.005, -0.3);
+  const f2LandingBackRail = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.48, 0.05), f2ParapetGlassMat);
+  f2LandingBackRail.position.set(6.15, FLOOR2_Y + 0.25, -1.15);
+  const f2LandingBackCap = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.06, 0.08), f2TrimMat);
+  f2LandingBackCap.position.set(6.15, FLOOR2_Y + 0.52, -1.15);
+  const f2LandingSideRail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.48, 1.7), f2ParapetGlassMat);
+  f2LandingSideRail.position.set(6.62, FLOOR2_Y + 0.25, -0.3);
+  const f2LandingSideCap = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 1.74), f2TrimMat);
+  f2LandingSideCap.position.set(6.62, FLOOR2_Y + 0.52, -0.3);
+  floor2FadeGroup.add(
+    f2LandingSlab,
+    f2LandingTop,
+    f2LandingBackRail,
+    f2LandingBackCap,
+    f2LandingSideRail,
+    f2LandingSideCap
+  );
+
+  // Floor 2 Cozy Woven Studio Rug
+  const f2Rug = new THREE.Mesh(
+    new THREE.BoxGeometry(5.15, 0.02, 3.45),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex.wovenRug, roughness: 0.92 })
+  );
+  f2Rug.position.set(0, FLOOR2_Y + 0.015, -0.05);
+  f2Rug.receiveShadow = true;
+  floor2FadeGroup.add(f2Rug);
+
+  // Floor 2 Back & Left Cutaway Walls
+  const f2BackWall = new THREE.Mesh(new THREE.BoxGeometry(11.5, 2.22, 0.2), f2WallMat);
+  f2BackWall.position.set(0, FLOOR2_Y + 1.11, -4.24);
+  f2BackWall.castShadow = true;
+  f2BackWall.receiveShadow = true;
+  const f2BackTrim = new THREE.Mesh(new THREE.BoxGeometry(11.54, 0.12, 0.24), f2TrimMat);
+  f2BackTrim.position.set(0, FLOOR2_Y + 2.25, -4.24);
+
+  const f2LeftWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.22, 7.6), f2WallMat);
+  f2LeftWall.position.set(-5.64, FLOOR2_Y + 1.11, -0.55);
+  f2LeftWall.castShadow = true;
+  f2LeftWall.receiveShadow = true;
+  const f2LeftTrim = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 7.64), f2TrimMat);
+  f2LeftTrim.position.set(-5.64, FLOOR2_Y + 2.25, -0.55);
+  floor2FadeGroup.add(f2BackWall, f2BackTrim, f2LeftWall, f2LeftTrim);
+
+  // Sunlit Studio Window on Floor 2 Left Wall
+  const f2WinFrame = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.12, 2.1), f2TrimMat);
+  f2WinFrame.position.set(-5.64, FLOOR2_Y + 1.24, -0.75);
+  const studioWindowGlassMaterial = new THREE.MeshStandardMaterial({
+    color: 0xfdf5e6,
+    emissive: 0xffe4b8,
+    emissiveIntensity: 0.42,
+    roughness: 0.15
+  });
+  const f2WinGlass = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.94, 1.9), studioWindowGlassMaterial);
+  f2WinGlass.position.set(-5.64, FLOOR2_Y + 1.24, -0.75);
+  const f2WinMul = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.96, 0.05), f2TrimMat);
+  f2WinMul.position.set(-5.64, FLOOR2_Y + 1.24, -0.75);
+  floor2FadeGroup.add(f2WinFrame, f2WinGlass, f2WinMul);
+
+  // Open-Front Low Glass & Oak Parapet (z = 3.18) + Right Side Glass Parapet (leaving stair entry z in [-1.05..0.25])
+  const frontCurb = new THREE.Mesh(new THREE.BoxGeometry(11.46, 0.14, 0.12), f2TrimMat);
+  frontCurb.position.set(0, FLOOR2_Y + 0.07, 3.19);
+  const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(11.34, 0.42, 0.032), f2ParapetGlassMat);
+  frontGlass.position.set(0, FLOOR2_Y + 0.35, 3.19);
+  const frontHandrail = new THREE.Mesh(new THREE.BoxGeometry(11.48, 0.055, 0.12), f2TrimMat);
+  frontHandrail.position.set(0, FLOOR2_Y + 0.58, 3.19);
+  floor2FadeGroup.add(frontCurb, frontGlass, frontHandrail);
+
+  [-5.64, -1.9, 1.9, 5.64].forEach((rx) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.6, 0.1), f2TrimMat);
+    post.position.set(rx, FLOOR2_Y + 0.3, 3.19);
+    floor2FadeGroup.add(post);
+  });
+
+  // Right Edge Parapet Segments (back: -4.20..-1.10, front: 0.35..3.18)
+  const rightBackRail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 3.05), f2ParapetGlassMat);
+  rightBackRail.position.set(5.64, FLOOR2_Y + 0.26, -2.65);
+  const rightBackCap = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.055, 3.1), f2TrimMat);
+  rightBackCap.position.set(5.64, FLOOR2_Y + 0.54, -2.65);
+  const rightFrontRail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 2.8), f2ParapetGlassMat);
+  rightFrontRail.position.set(5.64, FLOOR2_Y + 0.26, 1.78);
+  const rightFrontCap = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.055, 2.84), f2TrimMat);
+  rightFrontCap.position.set(5.64, FLOOR2_Y + 0.54, 1.78);
+  floor2FadeGroup.add(rightBackRail, rightBackCap, rightFrontRail, rightFrontCap);
+
+  // Storyboard Wall Board (Back Wall Left) + Large Slide Preview Screen (Back Wall Right)
+  const storyboardFrame = new THREE.Mesh(new THREE.BoxGeometry(2.48, 1.3, 0.08), f2TrimMat);
+  storyboardFrame.position.set(-2.55, FLOOR2_Y + 1.38, -4.1);
+  const storyboardFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.3, 1.12),
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: tex.screenTextures.storyboard,
+      roughness: 0.72
+    })
+  );
+  storyboardFace.position.set(-2.55, FLOOR2_Y + 1.38, -4.05);
+  floor2FadeGroup.add(storyboardFrame, storyboardFace);
+
+  const previewChassis = new THREE.Mesh(
+    new THREE.BoxGeometry(2.68, 1.4, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0x35312e, roughness: 0.4, metalness: 0.25 })
+  );
+  previewChassis.position.set(2.35, FLOOR2_Y + 1.38, -4.1);
+  const studioPreviewMaterial = new THREE.MeshStandardMaterial({
+    map: tex.screenTextures.slidePreview,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: tex.screenTextures.slidePreview,
+    emissiveIntensity: 0.26,
+    roughness: 0.22
+  });
+  const previewScreen = new THREE.Mesh(new THREE.PlaneGeometry(2.48, 1.2), studioPreviewMaterial);
+  previewScreen.position.set(2.35, FLOOR2_Y + 1.38, -4.05);
+  floor2FadeGroup.add(previewChassis, previewScreen);
+
+  // Floor 2 Cozy Studio Plants
+  const f2PlantLeft = buildPottedPlant(1.1, 0xd96b43);
+  f2PlantLeft.position.set(-4.85, FLOOR2_Y, -3.45);
+  const f2PlantRight = buildPottedPlant(0.95, 0x3d8b80);
+  f2PlantRight.position.set(4.85, FLOOR2_Y, -3.45);
+  const f2PlantFront = buildPottedPlant(0.9, 0x6a67b8);
+  f2PlantFront.position.set(-4.85, FLOOR2_Y, 2.45);
+  floor2FadeGroup.add(f2PlantLeft, f2PlantRight, f2PlantFront);
+
+  // 7d. Build Floor 2's 3 Creative PPT Workstations & Characters (05-07)
+  const floor2Stations = {} as Record<PptWorkerId, PptStationInstance>;
+  const floor2Proxies: THREE.Mesh[] = [];
+
+  FLOOR2_WORKER_CONFIGS.forEach((cfg) => {
+    const station = buildWorkstation(cfg, tex);
+    floor2Stations[cfg.id] = station;
+    floor2Proxies.push(station.hitProxy, station.deskHitProxy);
+    interactiveProxies.push(station.hitProxy, station.deskHitProxy);
+    floor2FadeGroup.add(station.root, station.workerGroup, station.packetMesh);
+  });
+
+  // 7e. Floor 2 Studio Collaboration Table & Combined Final Presentation Deck
+  const studioTableGroup = new THREE.Group();
+  const stX = 0;
+  const stZ = 0.35;
+  const stOakMat = new THREE.MeshStandardMaterial({ color: 0xdec4a4, roughness: 0.6 });
+  const stFrameMat = new THREE.MeshStandardMaterial({ color: 0x4f4742, roughness: 0.45, metalness: 0.35 });
+
+  const stTop = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.08, 1.15), stOakMat);
+  stTop.position.set(stX, FLOOR2_Y + 0.72, stZ);
+  stTop.castShadow = true;
+  stTop.receiveShadow = true;
+  studioTableGroup.add(stTop);
+
+  const stLegGeo = new THREE.CylinderGeometry(0.038, 0.028, 0.68, 10);
+  [
+    [-0.86, FLOOR2_Y + 0.34, stZ - 0.44],
+    [0.86, FLOOR2_Y + 0.34, stZ - 0.44],
+    [-0.86, FLOOR2_Y + 0.34, stZ + 0.44],
+    [0.86, FLOOR2_Y + 0.34, stZ + 0.44]
+  ].forEach(([lx, ly, lz]) => {
+    const leg = new THREE.Mesh(stLegGeo, stFrameMat);
+    leg.position.set(lx, ly, lz);
+    leg.castShadow = true;
+    studioTableGroup.add(leg);
+  });
+
+  const stRunner = new THREE.Mesh(
+    new THREE.BoxGeometry(1.66, 0.012, 0.84),
+    new THREE.MeshStandardMaterial({ color: 0xf6efe6, roughness: 0.88 })
+  );
+  stRunner.position.set(stX, FLOOR2_Y + 0.766, stZ);
+  studioTableGroup.add(stRunner);
+
+  FLOOR2_WORKER_CONFIGS.forEach((cfg) => {
+    const pad = new THREE.Mesh(
+      new THREE.BoxGeometry(0.3, 0.01, 0.34),
+      new THREE.MeshStandardMaterial({ color: cfg.vestHex, roughness: 0.78 })
+    );
+    pad.position.set(cfg.tableSlotPos[0], FLOOR2_Y + 0.774, cfg.tableSlotPos[2]);
+    studioTableGroup.add(pad);
+  });
+
+  const studioCombineGlowMaterial = new THREE.MeshBasicMaterial({
+    color: 0xffd58c,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const studioCombineGlowRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.16, 0.52, 32),
+    studioCombineGlowMaterial
+  );
+  studioCombineGlowRing.rotation.x = -Math.PI / 2;
+  studioCombineGlowRing.position.set(stX, FLOOR2_Y + 0.778, stZ);
+  studioTableGroup.add(studioCombineGlowRing);
+
+  const finalDeckGroup = buildFinalCombinedReport();
+  finalDeckGroup.position.set(stX, FLOOR2_Y + 0.822, stZ);
+  studioTableGroup.add(finalDeckGroup);
+  addContactShadow(studioTableGroup, tex.contactShadow, stX, FLOOR2_Y + 0.032, stZ, 1.45, 0.36);
+  floor2FadeGroup.add(studioTableGroup);
+
+  const studioActiveLight = new THREE.PointLight(0xffd79e, 0.0, 4.8, 1.5);
+  studioActiveLight.position.set(0, FLOOR2_Y + 1.35, 0.35);
+  root.add(studioActiveLight);
+
+  // Cross-Floor Glowing Transfer Packet (used when delegating Floor 1 results up to Floor 2)
+  const crossFloorTransferPacket = buildDeliverablePacket(0xd96b43);
+  crossFloorTransferPacket.visible = false;
+  crossFloorTransferPacket.scale.setScalar(1.25);
+  root.add(crossFloorTransferPacket);
+
+  // Collect all unique materials inside floor2FadeGroup so we can smoothly ghost Floor 2
+  const seenFadeMats = new Set<THREE.Material>();
+  const floor2FadeMaterials: Floor2FadeMaterialHandle[] = [];
+  floor2FadeGroup.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && obj.material && !obj.userData.workerId) {
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (!seenFadeMats.has(m)) {
+          seenFadeMats.add(m);
+          floor2FadeMaterials.push({
+            material: m,
+            baseOpacity: m.opacity,
+            baseTransparent: m.transparent,
+            baseDepthWrite: m.depthWrite
+          });
+        }
+      }
+    }
+  });
+
   return {
     root,
     stations,
+    floor2Stations,
     leader,
     interactiveProxies,
+    floor2Proxies,
+    floor2FadeMaterials,
     centerTablePos: new THREE.Vector3(0, 0.822, 0.85),
     centerTableLightPos: new THREE.Vector3(0, 1.48, 0.85),
+    studioTablePos: new THREE.Vector3(0, FLOOR2_Y + 0.822, 0.35),
+    studioTableLightPos: new THREE.Vector3(0, FLOOR2_Y + 1.45, 0.35),
     combineGlowMaterial,
     combineGlowRing,
     finalReportGroup,
+    studioCombineGlowMaterial,
+    studioCombineGlowRing,
+    finalDeckGroup,
+    studioPreviewMaterial,
+    studioWindowGlassMaterial,
+    crossFloorTransferPacket,
     windowGlassMaterial,
     floorShadeMaterial,
     exteriorLanternMaterials,
     exteriorLanternPools,
     floorLampLight,
     activeDeskLight,
+    studioActiveLight,
     dispose: () => {
       root.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {

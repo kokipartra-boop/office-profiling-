@@ -151,7 +151,7 @@ export default function App() {
         return;
       }
       if (entityId) {
-        setActiveView(isFloor2Worker(entityId) ? 'floor2' : 'floor1');
+        setActiveView(isFloor2Worker(entityId) ? 'floor2' : 'overview');
         setSelectedWorker(entityId);
         viewportRef.current?.focusWorker(entityId);
       } else {

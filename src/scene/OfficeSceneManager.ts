@@ -623,8 +623,8 @@ export class OfficeSceneManager {
         );
       }
     } else {
-      this.activeViewMode = 'floor1';
-      this.floor2TargetAlpha = 0.14;
+      this.activeViewMode = 'overview';
+      this.floor2TargetAlpha = 1.0;
       const station = this.diorama.stations[workerId];
       const agent = this.agents.find((a) => a.id === workerId);
       const isSeatedOrHeadingToDesk =
@@ -637,8 +637,8 @@ export class OfficeSceneManager {
         this.desiredTargetPos.set(agent.x, 0.78, agent.z);
         this.desiredCamPos.set(
           THREE.MathUtils.clamp(agent.x + camOffsetX, -4.6, 5.2),
-          2.65,
-          THREE.MathUtils.clamp(agent.z + 2.9, -1.8, 6.2)
+          2.05,
+          THREE.MathUtils.clamp(agent.z + 2.85, -1.35, 6.2)
         );
       }
     }

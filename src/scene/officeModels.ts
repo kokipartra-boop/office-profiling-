@@ -94,6 +94,8 @@ export interface OfficeDiorama {
   crossFloorTransferPacket: THREE.Group;
   windowGlassMaterial: THREE.MeshStandardMaterial;
   floorShadeMaterial: THREE.MeshStandardMaterial;
+  studioShadeMaterial: THREE.MeshStandardMaterial;
+  studioSconceMaterials: THREE.MeshStandardMaterial[];
   exteriorLanternMaterials: THREE.MeshStandardMaterial[];
   exteriorLanternPools: THREE.MeshBasicMaterial[];
   floorLampLight: THREE.PointLight;
@@ -330,8 +332,8 @@ function buildPottedPlant(scale: number, potColor: number): THREE.Group {
 
 function buildArchiveShelf(tex: OfficeTextureSet): THREE.Group {
   const group = new THREE.Group();
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0xcba67f, roughness: 0.72 });
-  const shelfMat = new THREE.MeshStandardMaterial({ color: 0xd9b995, roughness: 0.68 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x677987, roughness: 0.52, metalness: 0.18 });
+  const shelfMat = new THREE.MeshStandardMaterial({ color: 0xd0d9df, roughness: 0.62 });
 
   const sideGeo = new THREE.BoxGeometry(0.08, 1.9, 0.52);
   const leftSide = new THREE.Mesh(sideGeo, frameMat);
@@ -348,7 +350,7 @@ function buildArchiveShelf(tex: OfficeTextureSet): THREE.Group {
 
   const backPanel = new THREE.Mesh(
     new THREE.BoxGeometry(1.56, 1.88, 0.04),
-    new THREE.MeshStandardMaterial({ color: 0xe9dccb, roughness: 0.85 })
+    new THREE.MeshStandardMaterial({ color: 0xe3eaef, roughness: 0.82 })
   );
   backPanel.position.set(0, 0.95, -0.24);
   group.add(backPanel);
@@ -362,13 +364,13 @@ function buildArchiveShelf(tex: OfficeTextureSet): THREE.Group {
     group.add(board);
   });
 
-  const binderColors = [0xc87d4b, 0x5b8a72, 0x4f7cac, 0x9c6b98, 0xd8a86e];
+  const binderColors = [0x3b9aa0, 0x4f7cac, 0x5b8a72, 0x6b5b8c, 0xc87d4b];
   for (let i = 0; i < 6; i++) {
     const binder = new THREE.Mesh(
       new THREE.BoxGeometry(0.11, 0.36, 0.34),
       new THREE.MeshStandardMaterial({
         color: binderColors[i % binderColors.length],
-        roughness: 0.55
+        roughness: 0.52
       })
     );
     binder.position.set(-0.55 + i * 0.14, 1.49, 0.02);
@@ -376,8 +378,8 @@ function buildArchiveShelf(tex: OfficeTextureSet): THREE.Group {
     group.add(binder);
   }
 
-  const boxMat = new THREE.MeshStandardMaterial({ color: 0xe5d9c8, roughness: 0.88 });
-  const lidMat = new THREE.MeshStandardMaterial({ color: 0x8d7e6f, roughness: 0.7 });
+  const boxMat = new THREE.MeshStandardMaterial({ color: 0xe9eff3, roughness: 0.85 });
+  const lidMat = new THREE.MeshStandardMaterial({ color: 0x4f6775, roughness: 0.62 });
   [-0.36, 0.36].forEach((bx) => {
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.28, 0.36), boxMat);
     box.position.set(bx, 0.85, 0.02);
@@ -389,6 +391,174 @@ function buildArchiveShelf(tex: OfficeTextureSet): THREE.Group {
   });
 
   addContactShadow(group, tex.contactShadow, 0, 0.015, 0, 1.05, 0.35);
+  return group;
+}
+
+function buildVoxelDataServerRack(tex: OfficeTextureSet): THREE.Group {
+  const group = new THREE.Group();
+  const chassisMat = new THREE.MeshStandardMaterial({ color: 0x3f4e59, roughness: 0.45, metalness: 0.25 });
+  const shelfFrameMat = new THREE.MeshStandardMaterial({ color: 0x6b7c89, roughness: 0.52, metalness: 0.15 });
+  const lightDeckMat = new THREE.MeshStandardMaterial({ color: 0xd3dde3, roughness: 0.62 });
+
+  // Left half: Voxel mini data-server rack
+  const serverBody = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.72, 0.48), chassisMat);
+  serverBody.position.set(-0.36, 0.86, 0);
+  serverBody.castShadow = true;
+  serverBody.receiveShadow = true;
+  group.add(serverBody);
+
+  const serverFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.6, 1.56),
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: tex.serverRackFront,
+      roughness: 0.4
+    })
+  );
+  serverFace.position.set(-0.36, 0.86, 0.245);
+  group.add(serverFace);
+
+  const statusCap = new THREE.Mesh(
+    new THREE.BoxGeometry(0.64, 0.05, 0.44),
+    new THREE.MeshStandardMaterial({
+      color: 0x4a9da3,
+      emissive: 0x3b8b92,
+      emissiveIntensity: 0.22,
+      roughness: 0.38
+    })
+  );
+  statusCap.position.set(-0.36, 1.745, 0);
+  group.add(statusCap);
+
+  // Right half: Structured analytical archive cabinet
+  const cabSideGeo = new THREE.BoxGeometry(0.06, 1.72, 0.48);
+  const cabLeft = new THREE.Mesh(cabSideGeo, shelfFrameMat);
+  cabLeft.position.set(0.06, 0.86, 0);
+  const cabRight = new THREE.Mesh(cabSideGeo, shelfFrameMat);
+  cabRight.position.set(0.76, 0.86, 0);
+  const cabBack = new THREE.Mesh(
+    new THREE.BoxGeometry(0.74, 1.7, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0xe3eaef, roughness: 0.85 })
+  );
+  cabBack.position.set(0.41, 0.86, -0.22);
+  group.add(cabLeft, cabRight, cabBack);
+
+  [0.08, 0.62, 1.16, 1.7].forEach((y) => {
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.055, 0.46), lightDeckMat);
+    plank.position.set(0.41, y, 0);
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    group.add(plank);
+  });
+
+  // Archival boxes & teal binders
+  const box = new THREE.Mesh(
+    new THREE.BoxGeometry(0.48, 0.28, 0.34),
+    new THREE.MeshStandardMaterial({ color: 0xedf2f5, roughness: 0.85 })
+  );
+  box.position.set(0.41, 0.79, 0.02);
+  const boxLid = new THREE.Mesh(
+    new THREE.BoxGeometry(0.51, 0.05, 0.37),
+    new THREE.MeshStandardMaterial({ color: 0x459a8e, roughness: 0.6 })
+  );
+  boxLid.position.set(0.41, 0.94, 0.02);
+  group.add(box, boxLid);
+
+  [0x3b9aa0, 0x4f7cac, 0x6b5b8c, 0x458a76].forEach((hex, idx) => {
+    const binder = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.34, 0.32),
+      new THREE.MeshStandardMaterial({ color: hex, roughness: 0.55 })
+    );
+    binder.position.set(0.2 + idx * 0.14, 1.36, 0.02);
+    binder.castShadow = true;
+    group.add(binder);
+  });
+
+  addContactShadow(group, tex.contactShadow, 0, 0.015, 0, 1.05, 0.35);
+  return group;
+}
+
+function buildStudioReferenceRack(tex: OfficeTextureSet): THREE.Group {
+  const group = new THREE.Group();
+  const walnutMat = new THREE.MeshStandardMaterial({ color: 0x8f5d3c, roughness: 0.66 });
+  const warmTopMat = new THREE.MeshStandardMaterial({ color: 0xdba978, roughness: 0.58 });
+
+  // Low studio credenza (top height ~0.72m so it sits cleanly under the storyboard panels)
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.58, 0.48), walnutMat);
+  body.position.set(0, 0.36, 0);
+  body.castShadow = true;
+  body.receiveShadow = true;
+
+  const top = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.06, 0.54), warmTopMat);
+  top.position.set(0, 0.68, 0);
+  top.castShadow = true;
+  top.receiveShadow = true;
+  group.add(body, top);
+
+  [-1.08, 1.08].forEach((lx) => {
+    [-0.16, 0.16].forEach((lz) => {
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.08), walnutMat);
+      foot.position.set(lx, 0.05, lz);
+      group.add(foot);
+    });
+  });
+
+  // Upright art & typography reference books (left side)
+  const bookColors = [0xd96b43, 0xe3a84f, 0x4b9187, 0x9382be, 0xe6917d, 0xf3e4d0];
+  bookColors.forEach((hex, idx) => {
+    const book = new THREE.Mesh(
+      new THREE.BoxGeometry(0.095, 0.3 + (idx % 2) * 0.05, 0.28),
+      new THREE.MeshStandardMaterial({ color: hex, roughness: 0.62 })
+    );
+    book.position.set(-0.98 + idx * 0.11, 0.86 + (idx % 2) * 0.025, -0.02);
+    book.castShadow = true;
+    group.add(book);
+  });
+
+  // Center Color-Swatch Display Board (tilted easel block with 5 palette tiles)
+  const swatchBoard = new THREE.Group();
+  swatchBoard.position.set(0.08, 0.83, -0.04);
+  swatchBoard.rotation.x = -0.24;
+  const backing = new THREE.Mesh(
+    new THREE.BoxGeometry(0.68, 0.28, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0xfbf3e8, roughness: 0.72 })
+  );
+  backing.castShadow = true;
+  swatchBoard.add(backing);
+  [0xd96b43, 0xe3a84f, 0xe6917d, 0x4b9187, 0x9382be].forEach((hex, idx) => {
+    const chip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.16, 0.02),
+      new THREE.MeshStandardMaterial({ color: hex, roughness: 0.48 })
+    );
+    chip.position.set(-0.23 + idx * 0.115, 0.01, 0.025);
+    swatchBoard.add(chip);
+  });
+  group.add(swatchBoard);
+
+  // Rolled presentation poster tubes in a warm ceramic caddy (right side)
+  const caddy = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.13, 0.22, 14),
+    new THREE.MeshStandardMaterial({ color: 0xd96b43, roughness: 0.52 })
+  );
+  caddy.position.set(0.84, 0.82, 0.02);
+  caddy.castShadow = true;
+  group.add(caddy);
+
+  [
+    { ox: -0.035, oz: -0.02, rz: 0.1, col: 0xf7eee2 },
+    { ox: 0.038, oz: 0.03, rz: -0.12, col: 0xf0d6b8 }
+  ].forEach((tube) => {
+    const roll = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.036, 0.036, 0.36, 12),
+      new THREE.MeshStandardMaterial({ color: tube.col, roughness: 0.78 })
+    );
+    roll.position.set(0.84 + tube.ox, 0.96, 0.02 + tube.oz);
+    roll.rotation.z = tube.rz;
+    roll.castShadow = true;
+    group.add(roll);
+  });
+
+  addContactShadow(group, tex.contactShadow, 0, 0.015, 0, 1.35, 0.32);
   return group;
 }
 
@@ -817,15 +987,20 @@ function buildWorkerCharacter(
 
 function buildWorkstation<TId extends WorkerId | PptWorkerId>(
   cfg: WorkerStyleConfig<TId>,
-  tex: OfficeTextureSet
+  tex: OfficeTextureSet,
+  theme: 'analytical' | 'creative'
 ): StationInstance<TId> {
   const root = new THREE.Group();
   root.position.set(...cfg.position);
   root.rotation.y = cfg.rotationY;
 
-  const deskWoodMat = new THREE.MeshStandardMaterial({ color: 0xe3cbb0, roughness: 0.68 });
+  const isCreative = theme === 'creative';
+  const deskWoodMat = new THREE.MeshStandardMaterial({
+    color: isCreative ? 0xd9ad7b : 0xdfe4e6,
+    roughness: isCreative ? 0.62 : 0.66
+  });
   const legMat = new THREE.MeshStandardMaterial({
-    color: 0x5b524b,
+    color: isCreative ? 0x5c493e : 0x45525c,
     roughness: 0.45,
     metalness: 0.35
   });
@@ -858,7 +1033,7 @@ function buildWorkstation<TId extends WorkerId | PptWorkerId>(
 
   const kb = new THREE.Mesh(
     new THREE.BoxGeometry(0.42, 0.022, 0.14),
-    new THREE.MeshStandardMaterial({ color: 0xf9f6f0, roughness: 0.45 })
+    new THREE.MeshStandardMaterial({ color: isCreative ? 0xfcf5eb : 0xf2f6f8, roughness: 0.45 })
   );
   kb.position.set(-0.04, 0.78, 0.12);
   kb.castShadow = true;
@@ -872,7 +1047,11 @@ function buildWorkstation<TId extends WorkerId | PptWorkerId>(
 
   const monitorChassis = new THREE.Mesh(
     new THREE.BoxGeometry(0.76, 0.48, 0.045),
-    new THREE.MeshStandardMaterial({ color: 0x3b3835, roughness: 0.35, metalness: 0.25 })
+    new THREE.MeshStandardMaterial({
+      color: isCreative ? 0x3f332c : 0x2f3b44,
+      roughness: 0.35,
+      metalness: 0.25
+    })
   );
   monitorChassis.position.set(0, 1.07, -0.17);
   monitorChassis.castShadow = true;
@@ -907,14 +1086,14 @@ function buildWorkstation<TId extends WorkerId | PptWorkerId>(
   lampShade.rotation.z = -0.3;
   const lampBulbMaterial = new THREE.MeshStandardMaterial({
     color: 0xfff3d6,
-    emissive: 0xffd28a,
+    emissive: isCreative ? 0xffc478 : 0xffd28a,
     emissiveIntensity: 0.45,
     roughness: 0.2
   });
   const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), lampBulbMaterial);
   lampBulb.position.set(-0.51, 1.05, -0.1);
   const deskGlowPoolMaterial = new THREE.MeshBasicMaterial({
-    color: 0xffd796,
+    color: isCreative ? 0xffc67d : 0xffd796,
     transparent: true,
     opacity: 0.06,
     depthWrite: false
@@ -926,23 +1105,45 @@ function buildWorkstation<TId extends WorkerId | PptWorkerId>(
 
   const mug = new THREE.Mesh(
     new THREE.CylinderGeometry(0.048, 0.042, 0.1, 14),
-    new THREE.MeshStandardMaterial({ color: 0xfdf8f0, roughness: 0.25 })
+    new THREE.MeshStandardMaterial({ color: isCreative ? 0xe6917d : 0xf4f8fa, roughness: 0.25 })
   );
   mug.position.set(0.56, 0.81, 0.14);
   mug.castShadow = true;
   root.add(mug);
 
-  const tray = new THREE.Mesh(
-    new THREE.BoxGeometry(0.24, 0.035, 0.3),
-    new THREE.MeshStandardMaterial({ color: 0xd0bca4, roughness: 0.75 })
-  );
-  tray.position.set(0.54, 0.775, -0.14);
-  const paperStack = new THREE.Mesh(
-    new THREE.BoxGeometry(0.2, 0.03, 0.25),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 })
-  );
-  paperStack.position.set(0.54, 0.805, -0.14);
-  root.add(tray, paperStack);
+  if (isCreative) {
+    // Creative desk accessory: sketchbook pad + color swatch chips
+    const sketchPad = new THREE.Mesh(
+      new THREE.BoxGeometry(0.26, 0.028, 0.3),
+      new THREE.MeshStandardMaterial({ color: 0xfbf2e4, roughness: 0.85 })
+    );
+    sketchPad.position.set(0.54, 0.772, -0.14);
+    sketchPad.rotation.y = -0.12;
+    root.add(sketchPad);
+
+    [0xd96b43, 0xe3a84f, 0x4b9187].forEach((hex, idx) => {
+      const swatch = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.01, 0.1),
+        new THREE.MeshStandardMaterial({ color: hex, roughness: 0.5 })
+      );
+      swatch.position.set(0.47 + idx * 0.068, 0.791, -0.14);
+      swatch.rotation.y = -0.12;
+      root.add(swatch);
+    });
+  } else {
+    // Analytical desk accessory: slate validation tray + audit printouts
+    const tray = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.035, 0.3),
+      new THREE.MeshStandardMaterial({ color: 0x627583, roughness: 0.68 })
+    );
+    tray.position.set(0.54, 0.775, -0.14);
+    const paperStack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.2, 0.03, 0.25),
+      new THREE.MeshStandardMaterial({ color: 0xf8fbfd, roughness: 0.9 })
+    );
+    paperStack.position.set(0.54, 0.805, -0.14);
+    root.add(tray, paperStack);
+  }
 
   // Swivel Chair
   const chairGroup = new THREE.Group();
@@ -1397,9 +1598,9 @@ function buildCenterCollaborationTable(
   const centerX = 0;
   const centerZ = 0.85;
 
-  const oakTopMat = new THREE.MeshStandardMaterial({ color: 0xd9be9e, roughness: 0.62 });
+  const oakTopMat = new THREE.MeshStandardMaterial({ color: 0xdde3e5, roughness: 0.62 });
   const frameMat = new THREE.MeshStandardMaterial({
-    color: 0x574e47,
+    color: 0x44515b,
     roughness: 0.45,
     metalness: 0.35
   });
@@ -1430,7 +1631,7 @@ function buildCenterCollaborationTable(
 
   const runner = new THREE.Mesh(
     new THREE.BoxGeometry(1.78, 0.012, 0.96),
-    new THREE.MeshStandardMaterial({ color: 0xf4ece0, roughness: 0.88 })
+    new THREE.MeshStandardMaterial({ color: 0xf0f5f7, roughness: 0.88 })
   );
   runner.position.set(centerX, 0.766, centerZ);
   runner.receiveShadow = true;
@@ -1719,10 +1920,10 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
     buildMinimalistCourtyard(tex);
   root.add(courtyardGroup);
 
-  // 1. Cutaway Platform Base & Oak Floor (Extended seamlessly to include Ruangan Pemimpin wing)
+  // 1. Cutaway Platform Base & Light Neutral Ash Floor (Floor 1: Analytical & Structured)
   const plinth = new THREE.Mesh(
     new THREE.BoxGeometry(16.1, 0.22, 9.0),
-    new THREE.MeshStandardMaterial({ color: 0xb99874, roughness: 0.75 })
+    new THREE.MeshStandardMaterial({ color: 0x7b8b96, roughness: 0.72 })
   );
   plinth.position.set(2.15, -0.11, 0);
   plinth.receiveShadow = true;
@@ -1743,26 +1944,26 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
   floorMesh.receiveShadow = true;
   root.add(floorMesh);
 
-  // Cozy Center Woven Rug framing the U-courtyard & collaboration table
+  // Structured Data-Matrix Grid Rug framing the Floor 1 U-formation
   const rug = new THREE.Mesh(
     new THREE.BoxGeometry(5.5, 0.02, 3.85),
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      map: tex.wovenRug,
-      roughness: 0.92
+      map: tex.dataGridRug,
+      roughness: 0.9
     })
   );
   rug.position.set(0, 0.015, 0.25);
   rug.receiveShadow = true;
   root.add(rug);
 
-  // 2. Low Cutaway Walls (Back & Left only)
+  // 2. Low Cutaway Walls (Cool Slate-White Analytical Plaster & Slate Trim)
   const wallMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    map: tex.plasterWall,
+    map: tex.plasterWallCool,
     roughness: 0.88
   });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0xd0b08d, roughness: 0.7 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x7a8d9a, roughness: 0.65 });
 
   const backWall = new THREE.Mesh(new THREE.BoxGeometry(15.8, 2.35, 0.22), wallMat);
   backWall.position.set(2.15, 1.175, -4.24);
@@ -1784,11 +1985,11 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
   leftTrim.position.set(-5.64, 2.38, 0);
   root.add(leftTrim);
 
-  // Sunlit Cutaway Window on Left Wall
+  // Crisp Cutaway Window on Floor 1 Left Wall
   const windowFrame = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.25, 2.2), trimMat);
   windowFrame.position.set(-5.64, 1.35, -0.4);
   const windowGlassMaterial = new THREE.MeshStandardMaterial({
-    color: 0xfdf5e6,
+    color: 0xf4f9fc,
     emissive: 0xffe4b8,
     emissiveIntensity: 0.42,
     roughness: 0.15
@@ -1803,53 +2004,89 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
   windowSill.position.set(-5.58, 0.72, -0.4);
   root.add(windowFrame, windowGlass, windowMullionV, windowMullionH, windowSill);
 
-  // Pinned Corkboard on Back Wall
-  const corkFrame = new THREE.Mesh(new THREE.BoxGeometry(2.25, 1.25, 0.08), trimMat);
+  // Back Wall Data Audit Matrix Board (Floor 1)
+  const auditFrameMat = new THREE.MeshStandardMaterial({ color: 0x3b4d59, roughness: 0.5, metalness: 0.2 });
+  const corkFrame = new THREE.Mesh(new THREE.BoxGeometry(2.58, 1.38, 0.08), auditFrameMat);
   corkFrame.position.set(0.05, 1.48, -4.11);
   const corkFace = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.08, 1.08),
+    new THREE.PlaneGeometry(2.42, 1.24),
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      map: tex.corkboard,
-      roughness: 0.85
+      map: tex.auditMatrixBoard,
+      roughness: 0.65
     })
   );
   corkFace.position.set(0.05, 1.48, -4.06);
-  root.add(corkFrame, corkFace);
+  const auditHeaderAccent = new THREE.Mesh(
+    new THREE.BoxGeometry(2.58, 0.05, 0.095),
+    new THREE.MeshStandardMaterial({ color: 0x459a8e, roughness: 0.45 })
+  );
+  auditHeaderAccent.position.set(0.05, 2.18, -4.11);
+  root.add(corkFrame, corkFace, auditHeaderAccent);
 
-  // 3. Archival Shelves, Cozy Plants & Warm Standing Floor Lamp
-  const leftShelf = buildArchiveShelf(tex);
-  leftShelf.position.set(-3.45, 0, -3.72);
-  root.add(leftShelf);
+  // 3. Voxel Data Server/Archive Rack, Analytical Shelf, Plants & Lamp
+  const leftServerRack = buildVoxelDataServerRack(tex);
+  leftServerRack.position.set(-3.45, 0, -3.72);
+  root.add(leftServerRack);
+
+  // Compact Floor 1 Data Terminal along left wall (visible from front overview, outside ROOM_BOUNDS minX=-4.65)
+  const sideDataUnit = new THREE.Group();
+  sideDataUnit.position.set(-5.18, 0, -2.18);
+  sideDataUnit.rotation.y = Math.PI / 2;
+  const sideChassis = new THREE.Mesh(
+    new THREE.BoxGeometry(0.62, 1.32, 0.44),
+    new THREE.MeshStandardMaterial({ color: 0x3b4a56, roughness: 0.45, metalness: 0.25 })
+  );
+  sideChassis.position.y = 0.66;
+  sideChassis.castShadow = true;
+  sideChassis.receiveShadow = true;
+  const sideFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.54, 1.18),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex.serverRackFront, roughness: 0.4 })
+  );
+  sideFace.position.set(0, 0.66, 0.224);
+  const sideCap = new THREE.Mesh(
+    new THREE.BoxGeometry(0.58, 0.05, 0.4),
+    new THREE.MeshStandardMaterial({
+      color: 0x4a9da3,
+      emissive: 0x3b8b92,
+      emissiveIntensity: 0.2,
+      roughness: 0.4
+    })
+  );
+  sideCap.position.y = 1.345;
+  sideDataUnit.add(sideChassis, sideFace, sideCap);
+  addContactShadow(sideDataUnit, tex.contactShadow, 0, 0.02, 0, 0.46, 0.32);
+  root.add(sideDataUnit);
 
   const rightShelf = buildArchiveShelf(tex);
   rightShelf.position.set(3.45, 0, -3.72);
   root.add(rightShelf);
 
-  const cornerPlant = buildPottedPlant(1.35, 0xd99e75);
+  const cornerPlant = buildPottedPlant(1.35, 0x4f7cac);
   cornerPlant.position.set(-4.85, 0, -3.45);
   addContactShadow(root, tex.contactShadow, -4.85, 0.02, -3.45, 0.55, 0.35);
   root.add(cornerPlant);
 
-  const frontPlant = buildPottedPlant(1.1, 0x8ea699);
+  const frontPlant = buildPottedPlant(1.1, 0x459a8e);
   frontPlant.position.set(4.85, 0, 2.95);
   addContactShadow(root, tex.contactShadow, 4.85, 0.02, 2.95, 0.45, 0.35);
   root.add(frontPlant);
 
-  const midPlant = buildPottedPlant(0.9, 0xe7dfd3);
+  const midPlant = buildPottedPlant(0.9, 0xd8e1e6);
   midPlant.position.set(-4.95, 0, 2.85);
   addContactShadow(root, tex.contactShadow, -4.95, 0.02, 2.85, 0.38, 0.3);
   root.add(midPlant);
 
   const standLampGroup = new THREE.Group();
   standLampGroup.position.set(4.9, 0, -3.5);
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x5c534c, roughness: 0.4, metalness: 0.45 });
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x46525b, roughness: 0.4, metalness: 0.45 });
   const floorBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.04, 18), poleMat);
   floorBase.position.y = 0.02;
   const floorPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 1.8, 10), poleMat);
   floorPole.position.y = 0.92;
   const floorShadeMaterial = new THREE.MeshStandardMaterial({
-    color: 0xf7eedd,
+    color: 0xf4f7f9,
     emissive: 0xffd599,
     emissiveIntensity: 0.38,
     roughness: 0.8,
@@ -1866,12 +2103,12 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
   addContactShadow(standLampGroup, tex.contactShadow, 0, 0.02, 0, 0.42, 0.35);
   root.add(standLampGroup);
 
-  // 4. Build all 4 U-Formation Workstations, Workers, and Deliverable File Packets
+  // 4. Build all 4 U-Formation Workstations (Analytical theme), Workers, and Deliverable File Packets
   const stations = {} as Record<WorkerId, StationInstance>;
   const interactiveProxies: THREE.Mesh[] = [];
 
   WORKER_CONFIGS.forEach((cfg) => {
-    const station = buildWorkstation(cfg, tex);
+    const station = buildWorkstation(cfg, tex, 'analytical');
     stations[cfg.id] = station;
     interactiveProxies.push(station.hitProxy, station.deskHitProxy);
     root.add(station.root);
@@ -1905,8 +2142,8 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
 
   // 7a. Connecting Oak & Glass Staircase rising from Floor 1 doorway wing (x=6.18, z=3.72 -> 0.42) up to Floor 2 Landing
   const stairGroup = new THREE.Group();
-  const stairOakMat = new THREE.MeshStandardMaterial({ color: 0xd5b38c, roughness: 0.64 });
-  const stairStringerMat = new THREE.MeshStandardMaterial({ color: 0x574d45, roughness: 0.5, metalness: 0.25 });
+  const stairOakMat = new THREE.MeshStandardMaterial({ color: 0xd4a474, roughness: 0.62 });
+  const stairStringerMat = new THREE.MeshStandardMaterial({ color: 0x52453d, roughness: 0.5, metalness: 0.25 });
   const stairGlassMat = new THREE.MeshStandardMaterial({
     color: 0xeaf4f1,
     transparent: true,
@@ -1929,7 +2166,6 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
     tread.receiveShadow = true;
     stairGroup.add(tread);
   }
-  // Angled side stringers & slim support legs
   const runZ = stairStartZ - stairEndZ;
   const stairLen = Math.hypot(runZ, FLOOR2_Y);
   const stairAngle = Math.atan2(FLOOR2_Y, runZ);
@@ -1958,8 +2194,8 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
   });
   root.add(stairGroup);
 
-  // 7b. Vertical Architectural Timber Pillars grounding Floor 2 onto Floor 1 structure
-  const pillarMat = new THREE.MeshStandardMaterial({ color: 0xc29e76, roughness: 0.68 });
+  // 7b. Vertical Architectural Pillars grounding Floor 2 onto Floor 1 structure
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x6f7f8c, roughness: 0.65 });
   [
     [-5.64, -4.18],
     [5.64, -4.18],
@@ -1973,24 +2209,24 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
     root.add(col);
   });
 
-  // 7c. Floor 2 Slab, Landing Bridge, Cutaway Walls & Open-Front Glass Parapet (inside floor2FadeGroup)
-  const f2PlinthMat = new THREE.MeshStandardMaterial({ color: 0xc6a682, roughness: 0.72 });
+  // 7c. Floor 2 Slab, Landing Bridge, Warm Studio Walls & Open-Front Glass Parapet (inside floor2FadeGroup)
+  const f2PlinthMat = new THREE.MeshStandardMaterial({ color: 0xb98253, roughness: 0.68 });
   const f2FloorMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    map: tex.woodFloor,
+    map: tex.woodFloorWarm,
     bumpMap: tex.woodBump,
     bumpScale: 0.01,
-    roughness: 0.62,
+    roughness: 0.6,
     metalness: 0.02
   });
   const f2WallMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    map: tex.plasterWall,
+    map: tex.plasterWallWarm,
     roughness: 0.88
   });
-  const f2TrimMat = new THREE.MeshStandardMaterial({ color: 0xd0b08d, roughness: 0.7 });
+  const f2TrimMat = new THREE.MeshStandardMaterial({ color: 0xc58555, roughness: 0.66 });
   const f2ParapetGlassMat = new THREE.MeshStandardMaterial({
-    color: 0xeef6f3,
+    color: 0xfaf0e4,
     transparent: true,
     opacity: 0.24,
     roughness: 0.08,
@@ -2033,10 +2269,10 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
     f2LandingSideCap
   );
 
-  // Floor 2 Cozy Woven Studio Rug
+  // Floor 2 Modern Color-Block Studio Rug
   const f2Rug = new THREE.Mesh(
     new THREE.BoxGeometry(5.15, 0.02, 3.45),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex.wovenRug, roughness: 0.92 })
+    new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex.studioColorRug, roughness: 0.92 })
   );
   f2Rug.position.set(0, FLOOR2_Y + 0.015, -0.05);
   f2Rug.receiveShadow = true;
@@ -2062,7 +2298,7 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
   const f2WinFrame = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.12, 2.1), f2TrimMat);
   f2WinFrame.position.set(-5.64, FLOOR2_Y + 1.24, -0.75);
   const studioWindowGlassMaterial = new THREE.MeshStandardMaterial({
-    color: 0xfdf5e6,
+    color: 0xfef1df,
     emissive: 0xffe4b8,
     emissiveIntensity: 0.42,
     roughness: 0.15
@@ -2073,7 +2309,7 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
   f2WinMul.position.set(-5.64, FLOOR2_Y + 1.24, -0.75);
   floor2FadeGroup.add(f2WinFrame, f2WinGlass, f2WinMul);
 
-  // Open-Front Low Glass & Oak Parapet (z = 3.18) + Right Side Glass Parapet (leaving stair entry z in [-1.05..0.25])
+  // Open-Front Low Glass & Warm Oak Parapet (z = 3.18) + Right Side Glass Parapet
   const frontCurb = new THREE.Mesh(new THREE.BoxGeometry(11.46, 0.14, 0.12), f2TrimMat);
   frontCurb.position.set(0, FLOOR2_Y + 0.07, 3.19);
   const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(11.34, 0.42, 0.032), f2ParapetGlassMat);
@@ -2099,51 +2335,112 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
   rightFrontCap.position.set(5.64, FLOOR2_Y + 0.54, 1.78);
   floor2FadeGroup.add(rightBackRail, rightBackCap, rightFrontRail, rightFrontCap);
 
-  // Storyboard Wall Board (Back Wall Left) + Large Slide Preview Screen (Back Wall Right)
-  const storyboardFrame = new THREE.Mesh(new THREE.BoxGeometry(2.48, 1.3, 0.08), f2TrimMat);
-  storyboardFrame.position.set(-2.55, FLOOR2_Y + 1.38, -4.1);
-  const storyboardFace = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.3, 1.12),
-    new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: tex.screenTextures.storyboard,
-      roughness: 0.72
-    })
+  // Lined-Up 3-Panel Storyboard Sequence (Back Wall Left) + Wide Creative Slide Preview Screen (Back Wall Right)
+  const storyboardRail = new THREE.Mesh(
+    new THREE.BoxGeometry(3.96, 0.06, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x8f5d3c, roughness: 0.65 })
   );
-  storyboardFace.position.set(-2.55, FLOOR2_Y + 1.38, -4.05);
-  floor2FadeGroup.add(storyboardFrame, storyboardFace);
+  storyboardRail.position.set(-2.65, FLOOR2_Y + 1.0, -4.11);
+  floor2FadeGroup.add(storyboardRail);
+
+  const storyboardPanels: Array<{ x: number; key: 'storyboard1' | 'storyboard2' | 'storyboard3' }> = [
+    { x: -3.98, key: 'storyboard1' },
+    { x: -2.65, key: 'storyboard2' },
+    { x: -1.32, key: 'storyboard3' }
+  ];
+  storyboardPanels.forEach(({ x, key }) => {
+    const sbFrame = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.88, 0.07), f2TrimMat);
+    sbFrame.position.set(x, FLOOR2_Y + 1.5, -4.1);
+    const sbFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.12, 0.78),
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: tex.screenTextures[key],
+        roughness: 0.72
+      })
+    );
+    sbFace.position.set(x, FLOOR2_Y + 1.5, -4.06);
+    floor2FadeGroup.add(sbFrame, sbFace);
+  });
+
+  // Low Color Swatch & Visual Reference Credenza beneath the Storyboard Gallery
+  const studioCredenza = buildStudioReferenceRack(tex);
+  studioCredenza.position.set(-2.65, FLOOR2_Y, -3.76);
+  floor2FadeGroup.add(studioCredenza);
 
   const previewChassis = new THREE.Mesh(
     new THREE.BoxGeometry(2.68, 1.4, 0.08),
-    new THREE.MeshStandardMaterial({ color: 0x35312e, roughness: 0.4, metalness: 0.25 })
+    new THREE.MeshStandardMaterial({ color: 0x3b2f28, roughness: 0.4, metalness: 0.25 })
   );
-  previewChassis.position.set(2.35, FLOOR2_Y + 1.38, -4.1);
+  previewChassis.position.set(2.35, FLOOR2_Y + 1.42, -4.1);
   const studioPreviewMaterial = new THREE.MeshStandardMaterial({
     map: tex.screenTextures.slidePreview,
     emissive: new THREE.Color(0xffffff),
     emissiveMap: tex.screenTextures.slidePreview,
-    emissiveIntensity: 0.26,
+    emissiveIntensity: 0.28,
     roughness: 0.22
   });
   const previewScreen = new THREE.Mesh(new THREE.PlaneGeometry(2.48, 1.2), studioPreviewMaterial);
-  previewScreen.position.set(2.35, FLOOR2_Y + 1.38, -4.05);
+  previewScreen.position.set(2.35, FLOOR2_Y + 1.42, -4.05);
   floor2FadeGroup.add(previewChassis, previewScreen);
 
-  // Floor 2 Cozy Studio Plants
-  const f2PlantLeft = buildPottedPlant(1.1, 0xd96b43);
-  f2PlantLeft.position.set(-4.85, FLOOR2_Y, -3.45);
-  const f2PlantRight = buildPottedPlant(0.95, 0x3d8b80);
-  f2PlantRight.position.set(4.85, FLOOR2_Y, -3.45);
-  const f2PlantFront = buildPottedPlant(0.9, 0x6a67b8);
-  f2PlantFront.position.set(-4.85, FLOOR2_Y, 2.45);
-  floor2FadeGroup.add(f2PlantLeft, f2PlantRight, f2PlantFront);
+  // Two Warm Studio Wall Sconces flanking the Slide Preview Screen
+  const studioSconceMaterials: THREE.MeshStandardMaterial[] = [];
+  const sconceBracketMat = new THREE.MeshStandardMaterial({ color: 0xc58a4b, roughness: 0.35, metalness: 0.55 });
+  [0.68, 4.02].forEach((sx) => {
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.08), sconceBracketMat);
+    bracket.position.set(sx, FLOOR2_Y + 1.46, -4.1);
+    const sconceShadeMat = new THREE.MeshStandardMaterial({
+      color: 0xffebd2,
+      emissive: 0xffb368,
+      emissiveIntensity: 0.55,
+      roughness: 0.6
+    });
+    studioSconceMaterials.push(sconceShadeMat);
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.18, 12), sconceShadeMat);
+    shade.position.set(sx, FLOOR2_Y + 1.6, -4.03);
+    floor2FadeGroup.add(bracket, shade);
+  });
+
+  // Cozy Studio Standing Floor Lamp (Corner at x=4.92, z=-3.45 outside movement bounds)
+  const studioLampGroup = new THREE.Group();
+  studioLampGroup.position.set(4.92, FLOOR2_Y, -3.45);
+  const studioPoleMat = new THREE.MeshStandardMaterial({ color: 0x5c4638, roughness: 0.42, metalness: 0.4 });
+  const studioLampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.04, 16), studioPoleMat);
+  studioLampBase.position.y = 0.02;
+  const studioLampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 1.68, 10), studioPoleMat);
+  studioLampPole.position.y = 0.86;
+  const studioShadeMaterial = new THREE.MeshStandardMaterial({
+    color: 0xfbe5c8,
+    emissive: 0xffb466,
+    emissiveIntensity: 0.58,
+    roughness: 0.78,
+    side: THREE.DoubleSide
+  });
+  const studioLampShade = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.3, 0.36, 18, 1, true),
+    studioShadeMaterial
+  );
+  studioLampShade.position.y = 1.76;
+  studioLampGroup.add(studioLampBase, studioLampPole, studioLampShade);
+  addContactShadow(studioLampGroup, tex.contactShadow, 0, 0.02, 0, 0.38, 0.3);
+  floor2FadeGroup.add(studioLampGroup);
+
+  // Floor 2 Cozy Studio Plants (corners outside movement bounds)
+  const f2PlantLeft = buildPottedPlant(1.05, 0xd96b43);
+  f2PlantLeft.position.set(-4.88, FLOOR2_Y, -3.45);
+  const f2PlantFrontRight = buildPottedPlant(0.95, 0x3d8b80);
+  f2PlantFrontRight.position.set(4.9, FLOOR2_Y, 2.45);
+  const f2PlantFront = buildPottedPlant(0.9, 0x9382be);
+  f2PlantFront.position.set(-4.88, FLOOR2_Y, 2.45);
+  floor2FadeGroup.add(f2PlantLeft, f2PlantFrontRight, f2PlantFront);
 
   // 7d. Build Floor 2's 3 Creative PPT Workstations & Characters (05-07)
   const floor2Stations = {} as Record<PptWorkerId, PptStationInstance>;
   const floor2Proxies: THREE.Mesh[] = [];
 
   FLOOR2_WORKER_CONFIGS.forEach((cfg) => {
-    const station = buildWorkstation(cfg, tex);
+    const station = buildWorkstation(cfg, tex, 'creative');
     floor2Stations[cfg.id] = station;
     floor2Proxies.push(station.hitProxy, station.deskHitProxy);
     interactiveProxies.push(station.hitProxy, station.deskHitProxy);
@@ -2154,8 +2451,8 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
   const studioTableGroup = new THREE.Group();
   const stX = 0;
   const stZ = 0.35;
-  const stOakMat = new THREE.MeshStandardMaterial({ color: 0xdec4a4, roughness: 0.6 });
-  const stFrameMat = new THREE.MeshStandardMaterial({ color: 0x4f4742, roughness: 0.45, metalness: 0.35 });
+  const stOakMat = new THREE.MeshStandardMaterial({ color: 0xd9a876, roughness: 0.58 });
+  const stFrameMat = new THREE.MeshStandardMaterial({ color: 0x57453b, roughness: 0.45, metalness: 0.35 });
 
   const stTop = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.08, 1.15), stOakMat);
   stTop.position.set(stX, FLOOR2_Y + 0.72, stZ);
@@ -2178,7 +2475,7 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
 
   const stRunner = new THREE.Mesh(
     new THREE.BoxGeometry(1.66, 0.012, 0.84),
-    new THREE.MeshStandardMaterial({ color: 0xf6efe6, roughness: 0.88 })
+    new THREE.MeshStandardMaterial({ color: 0xfaf0e2, roughness: 0.88 })
   );
   stRunner.position.set(stX, FLOOR2_Y + 0.766, stZ);
   studioTableGroup.add(stRunner);
@@ -2193,7 +2490,7 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
   });
 
   const studioCombineGlowMaterial = new THREE.MeshBasicMaterial({
-    color: 0xffd58c,
+    color: 0xffcf80,
     transparent: true,
     opacity: 0,
     side: THREE.DoubleSide,
@@ -2213,8 +2510,8 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
   addContactShadow(studioTableGroup, tex.contactShadow, stX, FLOOR2_Y + 0.032, stZ, 1.45, 0.36);
   floor2FadeGroup.add(studioTableGroup);
 
-  const studioActiveLight = new THREE.PointLight(0xffd79e, 0.0, 4.8, 1.5);
-  studioActiveLight.position.set(0, FLOOR2_Y + 1.35, 0.35);
+  const studioActiveLight = new THREE.PointLight(0xffbd75, 0.35, 6.2, 1.45);
+  studioActiveLight.position.set(0, FLOOR2_Y + 1.55, 0.35);
   root.add(studioActiveLight);
 
   // Cross-Floor Glowing Transfer Packet (used when delegating Floor 1 results up to Floor 2)
@@ -2266,6 +2563,8 @@ export function buildOfficeDiorama(tex: OfficeTextureSet): OfficeDiorama {
     crossFloorTransferPacket,
     windowGlassMaterial,
     floorShadeMaterial,
+    studioShadeMaterial,
+    studioSconceMaterials,
     exteriorLanternMaterials,
     exteriorLanternPools,
     floorLampLight,

@@ -48,8 +48,8 @@ const PPT_STAGE_ORDER: PptWorkerId[] = ['architect', 'designer', 'crafter'];
 
 const OVERVIEW_CAMERA_POS = new THREE.Vector3(2.2, 10.9, 18.8);
 const OVERVIEW_TARGET_POS = new THREE.Vector3(-0.25, 1.55, 0.0);
-const FLOOR1_CAMERA_POS = new THREE.Vector3(1.1, 8.4, 14.8);
-const FLOOR1_TARGET_POS = new THREE.Vector3(-0.45, 0.35, 0.25);
+const FLOOR1_CAMERA_POS = new THREE.Vector3(1.1, 4.75, 14.1);
+const FLOOR1_TARGET_POS = new THREE.Vector3(-0.45, 0.85, -0.35);
 const FLOOR2_CAMERA_POS = new THREE.Vector3(1.2, FLOOR2_Y + 6.5, 12.1);
 const FLOOR2_TARGET_POS = new THREE.Vector3(-0.95, FLOOR2_Y + 0.85, -0.35);
 
@@ -568,11 +568,11 @@ export class OfficeSceneManager {
     this.isLeaderFocused = view === 'leader';
 
     if (view === 'leader') {
-      this.floor2TargetAlpha = 0.14;
+      this.floor2TargetAlpha = 0.06;
       this.desiredCamPos.copy(this.diorama.leader.focusCameraPos);
       this.desiredTargetPos.copy(this.diorama.leader.focusTargetPos);
     } else if (view === 'floor1') {
-      this.floor2TargetAlpha = 0.14;
+      this.floor2TargetAlpha = 0.06;
       this.desiredCamPos.copy(FLOOR1_CAMERA_POS);
       this.desiredTargetPos.copy(FLOOR1_TARGET_POS);
     } else if (view === 'floor2') {
@@ -1121,6 +1121,21 @@ export class OfficeSceneManager {
       4.5,
       delta
     );
+    this.diorama.studioShadeMaterial.emissiveIntensity = THREE.MathUtils.damp(
+      this.diorama.studioShadeMaterial.emissiveIntensity,
+      isEvening ? 1.32 : 0.56,
+      4.5,
+      delta
+    );
+    const targetSconceEmissive = isEvening ? 1.25 : 0.52;
+    this.diorama.studioSconceMaterials.forEach((mat) => {
+      mat.emissiveIntensity = THREE.MathUtils.damp(
+        mat.emissiveIntensity,
+        targetSconceEmissive,
+        4.5,
+        delta
+      );
+    });
     this.diorama.floorLampLight.intensity = THREE.MathUtils.damp(
       this.diorama.floorLampLight.intensity,
       isEvening ? 2.25 : 0.15,
@@ -1177,7 +1192,7 @@ export class OfficeSceneManager {
       delta
     );
 
-    // Floor 2 Studio active light & screen glow
+    // Floor 2 Studio active light & warm cozy baseline glow
     let highlightedPptId: PptWorkerId | null = null;
     if (this.pptPhase === 'WORKING' && pptActiveStage) {
       highlightedPptId = pptActiveStage;
@@ -1196,9 +1211,17 @@ export class OfficeSceneManager {
         this.diorama.floor2Stations[highlightedPptId].lampLightWorldPos,
         0.25
       );
+    } else {
+      this.diorama.studioActiveLight.position.lerp(this.diorama.studioTableLightPos, 0.08);
     }
-    const targetStudioLight =
-      this.pptPhase === 'COMBINING' || highlightedPptId ? (isEvening ? 2.1 : 1.3) : 0;
+    const baseStudioWarmth = isEvening ? 1.12 : 0.36;
+    const rawStudioLight =
+      this.pptPhase === 'COMBINING' || highlightedPptId
+        ? isEvening
+          ? 2.25
+          : 1.45
+        : baseStudioWarmth;
+    const targetStudioLight = rawStudioLight * this.floor2GhostAlpha;
     this.diorama.studioActiveLight.intensity = THREE.MathUtils.damp(
       this.diorama.studioActiveLight.intensity,
       targetStudioLight,
